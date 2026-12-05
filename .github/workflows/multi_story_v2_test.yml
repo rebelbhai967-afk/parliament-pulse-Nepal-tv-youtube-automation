@@ -10,6 +10,7 @@ on:
       - "src/discover.py"
       - "src/download_multi.py"
       - "src/quality_control.py"
+      - "tests/**"
 
 concurrency:
   group: parliament-pulse-v2-test-${{ github.ref }}
