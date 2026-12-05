@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from src.download_multi import download
+from src.download_multi import download, video_pages
 
 
 class FakeResponse:
@@ -46,6 +46,46 @@ class OfficialOnlyDownloadTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"official-video")
         session.get.assert_called_once()
 
+
+
+class FakePageResponse:
+    def __init__(self, text):
+        self.text = text
+
+    def raise_for_status(self):
+        return None
+
+
+class OfficialPageDiscoveryTests(unittest.TestCase):
+    def test_digital_page_youtube_link_is_not_a_video_fallback(self):
+        session = Mock()
+        session.get.return_value = FakePageResponse(
+            '<html><a href="https://www.youtube.com/watch?v=abc123">Watch</a></html>'
+        )
+        collection = {
+            "url": "https://digital.parliament.gov.np/baithak-detail/test",
+            "title": "Official meeting",
+        }
+        self.assertEqual(video_pages(collection, session), [])
+
+    def test_digital_page_returns_only_official_mp4_assets(self):
+        session = Mock()
+        session.get.return_value = FakePageResponse(
+            '<html><h1>Meeting</h1><script>'
+            'const video = "https://digital.parliament.gov.np/assets/meeting.mp4";'
+            'const external = "https://cdn.example.com/other.mp4";'
+            '</script></html>'
+        )
+        collection = {
+            "url": "https://digital.parliament.gov.np/baithak-detail/test",
+            "title": "Official meeting",
+        }
+        pages = video_pages(collection, session)
+        self.assertEqual(len(pages), 1)
+        self.assertEqual(
+            pages[0]["source"],
+            "https://digital.parliament.gov.np/assets/meeting.mp4",
+        )
 
 if __name__ == "__main__":
     unittest.main()
