@@ -350,7 +350,12 @@ def main(collections_json, output_dir, max_collections=16, max_videos=24):
     data = json.loads(Path(collections_json).read_text(encoding="utf-8"))
     collections = data.get("collections", [])
 
-    from src.collection_selection import select_balanced_collections
+    try:
+        from src.collection_selection import select_balanced_collections
+    except ModuleNotFoundError:
+        # When invoked as `python src/download_multi.py`, the script directory
+        # is first on sys.path; this fallback also supports direct script runs.
+        from collection_selection import select_balanced_collections
 
     selected = select_balanced_collections(collections, max_collections)
     print(
