@@ -6,13 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       slot:
-        description: "Publishing slot"
+        description: "Daily publishing schedule (Nepal time)"
         required: true
-        default: evening
+        default: daily
         type: choice
         options:
-          - morning
-          - evening
+          - daily
       subtitles_reviewed:
         description: "Confirm you reviewed the latest V2 English subtitles and approve publishing this production run"
         required: true
@@ -211,51 +210,26 @@ jobs:
                           raise RuntimeError(f"{kind} {i}: missing official source page")
           PY
 
-      - name: Calculate Nepal publishing times
+      - name: Calculate next-day Nepal publishing times
         id: timing
-        env:
-          SLOT_INPUT: ${{ inputs.slot }}
         run: |
           set -e
-          date_now=$(TZ=Asia/Kathmandu date +%Y-%m-%d)
-          hour_now=$(TZ=Asia/Kathmandu date +%H)
-          if [ -n "$SLOT_INPUT" ]; then
-            slot="$SLOT_INPUT"
-          elif [ "$hour_now" -lt 10 ]; then
-            slot="morning"
-          else
-            slot="evening"
-          fi
-
-          if [ "$slot" = "morning" ]; then
-            long_local="$date_now 07:30"
-            short_local="$date_now 08:00"
-          else
-            long_local="$date_now 18:30"
-            short_local="$date_now 19:00"
-          fi
-
-          now_epoch=$(TZ=Asia/Kathmandu date +%s)
-          long_epoch=$(TZ=Asia/Kathmandu date -d "$long_local" +%s)
-          if [ "$long_epoch" -le "$now_epoch" ]; then
-            next_date=$(TZ=Asia/Kathmandu date -d "$date_now +1 day" +%Y-%m-%d)
-            if [ "$slot" = "morning" ]; then
-              long_local="$next_date 07:30"
-              short_local="$next_date 08:00"
-            else
-              long_local="$next_date 18:30"
-              short_local="$next_date 19:00"
-            fi
-          fi
+          target_date=$(TZ=Asia/Kathmandu date -d "tomorrow" +%Y-%m-%d)
+          long_local="$target_date 20:00"
+          short_morning_local="$target_date 07:00"
+          short_evening_local="$target_date 18:00"
 
           long_utc=$(TZ=Asia/Kathmandu date -d "$long_local" -u +%Y-%m-%dT%H:%M:%SZ)
-          short_utc=$(TZ=Asia/Kathmandu date -d "$short_local" -u +%Y-%m-%dT%H:%M:%SZ)
-          echo "slot=$slot" >> "$GITHUB_OUTPUT"
+          short_morning_utc=$(TZ=Asia/Kathmandu date -d "$short_morning_local" -u +%Y-%m-%dT%H:%M:%SZ)
+          short_evening_utc=$(TZ=Asia/Kathmandu date -d "$short_evening_local" -u +%Y-%m-%dT%H:%M:%SZ)
+
+          echo "slot=daily" >> "$GITHUB_OUTPUT"
           echo "long_publish_at=$long_utc" >> "$GITHUB_OUTPUT"
-          echo "short_publish_at=$short_utc" >> "$GITHUB_OUTPUT"
-          echo "Publishing slot: $slot"
-          echo "Long publish: $long_local Nepal time ($long_utc UTC)"
-          echo "Short publish: $short_local Nepal time ($short_utc UTC)"
+          echo "short_morning_publish_at=$short_morning_utc" >> "$GITHUB_OUTPUT"
+          echo "short_evening_publish_at=$short_evening_utc" >> "$GITHUB_OUTPUT"
+          echo "Long video: $long_local Nepal time ($long_utc UTC)"
+          echo "Short Reel 1: $short_morning_local Nepal time ($short_morning_utc UTC)"
+          echo "Short Reel 2: $short_evening_local Nepal time ($short_evening_utc UTC)"
 
       - name: Upload and schedule Long videos on YouTube
         env:
@@ -265,17 +239,27 @@ jobs:
         run: |
           printf '%s' "$CLIENT_SECRET" > client_secret.json
           printf '%s' "$TOKEN_JSON" > token.json
-          python src/upload_youtube_batch.py             output/multi_story_masters             data/metadata_v2             --client-secret client_secret.json             --token token.json             --privacy private             --kind long             --publish-at "$LONG_PUBLISH_AT"
+          python src/upload_youtube_batch.py             output/multi_story_masters             data/metadata_v2             --client-secret client_secret.json             --token token.json             --privacy private             --kind long             --index 1             --publish-at "$LONG_PUBLISH_AT"
 
-      - name: Upload and schedule Short videos on YouTube
+      - name: Upload and schedule morning Short Reel on YouTube
         env:
           CLIENT_SECRET: ${{ env.YOUTUBE_CLIENT_SECRET_JSON }}
           TOKEN_JSON: ${{ env.YOUTUBE_TOKEN_JSON }}
-          SHORT_PUBLISH_AT: ${{ steps.timing.outputs.short_publish_at }}
+          SHORT_PUBLISH_AT: ${{ steps.timing.outputs.short_morning_publish_at }}
         run: |
           printf '%s' "$CLIENT_SECRET" > client_secret.json
           printf '%s' "$TOKEN_JSON" > token.json
-          python src/upload_youtube_batch.py             output/multi_story_masters             data/metadata_v2             --client-secret client_secret.json             --token token.json             --privacy private             --kind short             --publish-at "$SHORT_PUBLISH_AT"
+          python src/upload_youtube_batch.py             output/multi_story_masters             data/metadata_v2             --client-secret client_secret.json             --token token.json             --privacy private             --kind short             --index 1             --publish-at "$SHORT_PUBLISH_AT"
+
+      - name: Upload and schedule evening Short Reel on YouTube
+        env:
+          CLIENT_SECRET: ${{ env.YOUTUBE_CLIENT_SECRET_JSON }}
+          TOKEN_JSON: ${{ env.YOUTUBE_TOKEN_JSON }}
+          SHORT_PUBLISH_AT: ${{ steps.timing.outputs.short_evening_publish_at }}
+        run: |
+          printf '%s' "$CLIENT_SECRET" > client_secret.json
+          printf '%s' "$TOKEN_JSON" > token.json
+          python src/upload_youtube_batch.py             output/multi_story_masters             data/metadata_v2             --client-secret client_secret.json             --token token.json             --privacy private             --kind short             --index 2             --publish-at "$SHORT_PUBLISH_AT"
 
       - name: Verify YouTube uploads and schedules
         env:
