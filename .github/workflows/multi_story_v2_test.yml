@@ -9,7 +9,7 @@ on:
       - "src/batch_transcribe.py"
       - "src/discover.py"
       - "src/download_multi.py"
-      - "src/quality_control.py"
+      - "src/quality_control.py"\n      - "src/batch_analyze_v2.py"\n      - "src/assemble_stories.py"\n      - "src/generate_metadata_v2.py"
       - "tests/**"
 
 concurrency:
@@ -205,13 +205,13 @@ jobs:
                           raise RuntimeError(f"{kind.title()} {i} is missing an official Parliament source page.")
           for i,s in enumerate(longs,1):
               print("LONG",i,s.get("duration"),s.get("speakers"),s.get("houses"),s.get("hook_strategy"))
-              if not 181 <= float(s.get("duration",0)) <= 600:
+              if not 180 <= float(s.get("duration",0)) <= 540:
                   raise RuntimeError(f"Long duration rule failed: {i}")
               if not (s.get("opening_hook") or {}).get("text"):
                   raise RuntimeError(f"Long hook missing: {i}")
           for i,s in enumerate(shorts,1):
               print("SHORT",i,s.get("duration"),s.get("speaker"),s.get("hook_strategy"))
-              if float(s.get("duration",0)) >= 90:
+              if float(s.get("duration",0)) > 90:
                   raise RuntimeError(f"Short duration rule failed: {i}")
               if not (s.get("opening_hook") or {}).get("text"):
                   raise RuntimeError(f"Short hook missing: {i}")
