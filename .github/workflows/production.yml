@@ -130,7 +130,7 @@ jobs:
           mkdir -p data/transcripts_clean
           python src/batch_clean.py data/transcripts data/transcripts_clean
 
-      - name: Select 2 Long + 2 Short stories
+      - name: Select 2 Long candidates + 2 Short candidates (publish 1 Long + 2 Shorts)
         run: |
           python src/batch_analyze_v2.py data/transcripts_clean data/multi_story_selection.json
 
@@ -196,7 +196,7 @@ jobs:
           houses = {h for s in longs for h in (s.get("houses") or []) if h}
           print("Long:", len(longs), "Short:", len(shorts), "Long Houses:", sorted(houses))
           if len(longs) != 2 or len(shorts) != 2:
-              raise RuntimeError("Production requires exactly 2 Long + 2 Short.")
+              raise RuntimeError("Daily build requires 2 Long candidates + 2 Short candidates; only Long 1 and both Shorts are published.")
           if len(houses & {"National Assembly", "House of Representatives"}) < 2:
               raise RuntimeError("The two Long stories must cover both Parliament Houses.")
           for kind, stories in (("long", longs), ("short", shorts)):
@@ -230,6 +230,13 @@ jobs:
           echo "Long video: $long_local Nepal time ($long_utc UTC)"
           echo "Short Reel 1: $short_morning_local Nepal time ($short_morning_utc UTC)"
           echo "Short Reel 2: $short_evening_local Nepal time ($short_evening_utc UTC)"
+
+      - name: Dry-run validate the three daily YouTube uploads
+        run: |
+          set -e
+          python src/upload_youtube_batch.py output/multi_story_masters data/metadata_v2 --kind long --index 1 --privacy private --publish-at "${{ steps.timing.outputs.long_publish_at }}" --dry-run
+          python src/upload_youtube_batch.py output/multi_story_masters data/metadata_v2 --kind short --index 1 --privacy private --publish-at "${{ steps.timing.outputs.short_morning_publish_at }}" --dry-run
+          python src/upload_youtube_batch.py output/multi_story_masters data/metadata_v2 --kind short --index 2 --privacy private --publish-at "${{ steps.timing.outputs.short_evening_publish_at }}" --dry-run
 
       - name: Upload and schedule Long videos on YouTube
         env:
