@@ -139,6 +139,10 @@ def transcribe_directory(input_dir, output_dir):
             successful += 1
         except Exception as error:
             print(f"Transcription failed: {error}")
+            # Remove any incomplete temporary audio left by FFmpeg or Whisper.
+            temporary_audio = output_path / f"{video.stem}.wav"
+            if temporary_audio.exists():
+                temporary_audio.unlink()
             results.append({
                 "video": str(video),
                 "transcript": str(output_file),
@@ -165,6 +169,12 @@ def transcribe_directory(input_dir, output_dir):
 
     if successful == 0:
         raise RuntimeError("All Parliament video transcriptions failed.")
+    if summary["failed"] > 0:
+        raise RuntimeError(
+            f"Failing closed: {summary['failed']} of {len(videos)} Parliament videos "
+            "could not be transcribed. Editorial selection is blocked to avoid "
+            "publishing an incomplete or unrepresentative source pool."
+        )
 
 
 if __name__ == "__main__":
