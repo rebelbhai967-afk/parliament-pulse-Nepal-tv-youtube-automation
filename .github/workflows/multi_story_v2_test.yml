@@ -9,7 +9,10 @@ on:
       - "src/batch_transcribe.py"
       - "src/discover.py"
       - "src/download_multi.py"
-      - "src/quality_control.py"\n      - "src/batch_analyze_v2.py"\n      - "src/assemble_stories.py"\n      - "src/generate_metadata_v2.py"
+      - "src/quality_control.py"
+      - "src/batch_analyze_v2.py"
+      - "src/assemble_stories.py"
+      - "src/generate_metadata_v2.py"
       - "tests/**"
 
 concurrency:
