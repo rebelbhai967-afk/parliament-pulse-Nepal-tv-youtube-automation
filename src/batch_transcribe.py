@@ -4,9 +4,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from faster_whisper import WhisperModel
-
-
 def run_ffmpeg(video_path, audio_path):
     command = [
         "ffmpeg", "-y", "-i", str(video_path),
@@ -88,6 +85,19 @@ def transcribe_video(model, video_path, output_path):
     return transcript
 
 
+def create_whisper_model(model_name):
+    # Lazy import keeps lightweight unit tests independent of the large ML runtime.
+    from faster_whisper import WhisperModel
+
+    return WhisperModel(
+        model_name,
+        device="cpu",
+        compute_type="int8",
+        cpu_threads=int(os.getenv("WHISPER_CPU_THREADS", "2")),
+        num_workers=1
+    )
+
+
 def transcribe_directory(input_dir, output_dir):
     input_path = Path(input_dir)
     output_path = Path(output_dir)
@@ -101,13 +111,7 @@ def transcribe_directory(input_dir, output_dir):
 
     model_name = os.getenv("WHISPER_TRANSCRIPTION_MODEL", "large-v3-turbo")
     print(f"Loading transcription model: {model_name}")
-    model = WhisperModel(
-        model_name,
-        device="cpu",
-        compute_type="int8",
-        cpu_threads=int(os.getenv("WHISPER_CPU_THREADS", "2")),
-        num_workers=1
-    )
+    model = create_whisper_model(model_name)
 
     results = []
     successful = 0
@@ -139,6 +143,10 @@ def transcribe_directory(input_dir, output_dir):
             successful += 1
         except Exception as error:
             print(f"Transcription failed: {error}")
+            # Remove any incomplete temporary audio left by FFmpeg or Whisper.
+            temporary_audio = output_path / f"{video.stem}.wav"
+            if temporary_audio.exists():
+                temporary_audio.unlink()
             results.append({
                 "video": str(video),
                 "transcript": str(output_file),
@@ -165,6 +173,12 @@ def transcribe_directory(input_dir, output_dir):
 
     if successful == 0:
         raise RuntimeError("All Parliament video transcriptions failed.")
+    if summary["failed"] > 0:
+        raise RuntimeError(
+            f"Failing closed: {summary['failed']} of {len(videos)} Parliament videos "
+            "could not be transcribed. Editorial selection is blocked to avoid "
+            "publishing an incomplete or unrepresentative source pool."
+        )
 
 
 if __name__ == "__main__":

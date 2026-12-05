@@ -19,3 +19,10 @@ These are Google/YouTube OAuth credentials used only to publish finished videos 
 - The isolated upload dry-run uses dummy files and does not contact YouTube.
 - A successful dry-run validates schedule arguments only. It does not prove that Parliament sources are downloadable, subtitles are accurate, or YouTube publishing credentials are valid.
 - If an official Parliament page has no downloadable direct video file, that item is skipped. The pipeline does not fall back to YouTube or third-party hosts.
+
+## Transcription reliability
+
+- Batch transcription uses Whisper `large-v3-turbo` on CPU to reduce processing time.
+- The transcription batch writes a summary and fails closed if any source video cannot be transcribed. Editorial selection and rendering must not continue with an incomplete source pool.
+- Temporary WAV files from failed transcription attempts are removed before the workflow exits.
+- The lightweight regression test covers partial-batch failure without requiring the Whisper model package to be installed in the unit-test job.
