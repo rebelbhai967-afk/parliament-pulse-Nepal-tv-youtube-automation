@@ -163,32 +163,23 @@ def discover(output_path):
     session = requests.Session()
     session.headers.update(headers)
 
-    # Prefer the per-House legacy archives, then fill only missing Houses
-    # from the official Digital Parliament archive. Never throw away a working
-    # House archive just because the other archive is temporarily unavailable.
+    # Discover both official source families. Legacy archives remain first
+    # preference, but Digital Parliament is also collected as a reserve for a
+    # House whose legacy collection pages exist yet expose unusable media.
     collections = discover_legacy(session, headers)
-    found = {item["house"] for item in collections}
-    required = {source["house"] for source in LEGACY_SOURCES}
-    missing = sorted(required - found)
-    if missing:
-        print(
-            "WARNING: Legacy archives are missing " + ", ".join(missing)
-            + "; checking official Digital Parliament fallback.",
-            file=sys.stderr,
-        )
-        try:
-            digital = discover_digital(session, headers)
-            digital_missing = [item for item in digital if item.get("house") in missing]
-            existing_urls = {item["url"] for item in collections}
-            for item in digital_missing:
-                if item["url"] in existing_urls:
-                    continue
-                item["source_index"] = len(collections)
-                collections.append(item)
-                existing_urls.add(item["url"])
-        except requests.RequestException as exc:
-            print(f"WARNING: Digital Parliament fallback request failed: {exc}", file=sys.stderr)
+    existing_urls = {item["url"] for item in collections}
+    try:
+        digital = discover_digital(session, headers)
+        for item in digital:
+            if item.get("url") in existing_urls:
+                continue
+            item["source_index"] = len(collections)
+            collections.append(item)
+            existing_urls.add(item["url"])
+    except requests.RequestException as exc:
+        print(f"WARNING: Digital Parliament fallback request failed: {exc}", file=sys.stderr)
 
+    required = {source["house"] for source in LEGACY_SOURCES}
     found = {item["house"] for item in collections}
     missing = sorted(required - found)
     if missing:
