@@ -423,7 +423,7 @@ def main(input_dir, output_file):
             )
             for other in related:
                 total = anchor["duration"] + other["duration"]
-                if not 181 <= total <= 600:
+                if not 181 <= total <= 540:
                     continue
                 if similarity(anchor["text"], other["text"]) < 0.02:
                     continue
@@ -478,7 +478,7 @@ def main(input_dir, output_file):
                 key=lambda x: (similarity(anchor["text"], x["text"]), x["score"]), reverse=True)
             for other in related:
                 total = anchor["duration"] + other["duration"]
-                if not 181 <= total <= 600:
+                if not 181 <= total <= 540:
                     continue
                 sim = similarity(anchor["text"], other["text"])
                 if sim < 0.02:
@@ -554,7 +554,7 @@ def main(input_dir, output_file):
         "selection_rules": [
             "Candidate pool comes from both National Assembly and House of Representatives.",
             "Speaker names are included only when exposed by the official Parliament video page; otherwise no name is inferred.",
-            "Long stories are 181–600 seconds and use distinct parliamentary source windows.",
+            "Long stories are 181–540 seconds (3–9 minutes) and use distinct parliamentary source windows.",
             "Short/Reel stories are under 90 seconds and are selected from stories not used by the Long set.",
             "Speaker names come from official Parliament video-page labels when available.",
             "Repeated speakers/videos are limited to improve coverage.",
