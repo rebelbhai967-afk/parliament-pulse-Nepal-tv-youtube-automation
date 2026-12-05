@@ -1,5 +1,4 @@
 faster-whisper
-yt-dlp
 requests
 beautifulsoup4
 google-api-python-client

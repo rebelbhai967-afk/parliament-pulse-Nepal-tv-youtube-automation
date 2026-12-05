@@ -1,16 +1,12 @@
-import base64
 import json
 import html
-import os
 import re
 import sys
-import tempfile
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import requests
 import urllib3
-import yt_dlp
 from bs4 import BeautifulSoup
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
@@ -216,41 +212,8 @@ def video_pages(collection, s):
             print(f"Found {len(media_pages)} official-hosted MP4 assets in {collection['url']}")
             return media_pages
 
-        # Fallback to official meeting-recording links only when the page has
-        # no direct Parliament-hosted MP4 assets. Never prefer a random YouTube
-        # link if official direct media exists.
-        meeting_links = []
-        for link in soup.find_all("a", href=True):
-            href = link.get("href", "").strip()
-            full = urljoin(collection["url"], href)
-            label = clean(link.get_text(" ", strip=True) or link.get("aria-label") or link.get("title"))
-            if "youtube.com/" not in full.lower() and "youtu.be/" not in full.lower():
-                continue
-            if "बैठक भिडियो" not in label and "meeting video" not in label.lower() and "रेकर्डिङ हेर्नुहोस्" not in label:
-                continue
-            if full not in seen:
-                seen.add(full)
-                meeting_links.append((full, label))
-        if not meeting_links:
-            # Some page versions expose the recording link with no visible text.
-            for link in soup.find_all("a", href=True):
-                full = urljoin(collection["url"], link.get("href", "").strip())
-                if ("youtube.com/" in full.lower() or "youtu.be/" in full.lower()) and full not in seen:
-                    label = clean(link.get_text(" ", strip=True) or "Official Parliament meeting recording")
-                    seen.add(full)
-                    meeting_links.append((full, label))
-                    break
-        # One full-session recording per meeting page avoids duplicating the
-        # same official page for every speaker clip and preserves session context.
-        if meeting_links:
-            source_url, label = meeting_links[0]
-            pages.append({
-                "page": collection["url"],
-                "source": source_url,
-                "speaker": "",
-                "link_label": label,
-                "page_title": clean(soup.find("h1").get_text(" ", strip=True)) if soup.find("h1") else collection.get("title", ""),
-            })
+        # No direct official media means no downloadable source. YouTube is never used.
+
         return pages
 
     for link in soup.find_all("a", href=True):
@@ -347,72 +310,34 @@ def source_from_page(page_url, s):
     for tag in soup.find_all(["video", "source", "iframe"]):
         for attr in ["src", "data-src", "data-video"]:
             value = clean(tag.get(attr))
-            if value and (".mp4" in value.lower() or ".m3u8" in value.lower() or "video" in value.lower()):
-                return urljoin(page_url, value), title, speaker_hint
+            if not value:
+                continue
+            media_url = urljoin(page_url, value)
+            parsed_media = urlparse(media_url)
+            media_host = (parsed_media.hostname or "").lower()
+            if parsed_media.scheme != "https" or not (
+                media_host == "parliament.gov.np" or media_host.endswith(".parliament.gov.np")
+            ):
+                continue
+            if any(token in media_host for token in ("youtube.com", "youtu.be")):
+                continue
+            if any(ext in parsed_media.path.lower() for ext in (".mp4", ".m3u8")):
+                return media_url, title, speaker_hint
     return None, title, speaker_hint
 
 
 def download(url, path, s):
-    if "youtube.com/" in url.lower() or "youtu.be/" in url.lower():
-        # GitHub-hosted runners can be challenged by YouTube. When the owner
-        # supplies an exported Netscape cookie file encoded as a GitHub secret,
-        # use it; never scrape browser cookies or print cookie contents.
-        options = {
-            "format": "bestvideo*+bestaudio/best",
-            "outtmpl": str(path.with_suffix(".%(ext)s")),
-            "merge_output_format": "mp4",
-            "noplaylist": True,
-            "quiet": False,
-            "retries": 3,
-            "fragment_retries": 3,
-        }
-        cookie_b64 = os.environ.get("YOUTUBE_COOKIES_B64", "").strip()
-        cookie_path = None
-        if cookie_b64:
-            try:
-                cookie_bytes = base64.b64decode(cookie_b64, validate=True)
-                cookie_text = cookie_bytes.decode("utf-8")
-                if "Netscape HTTP Cookie File" not in cookie_text[:200]:
-                    raise ValueError("cookie data is not a Netscape-format cookies.txt file")
-                handle = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".cookies.txt", delete=False)
-                try:
-                    handle.write(cookie_text)
-                    cookie_path = Path(handle.name)
-                finally:
-                    handle.close()
-                options["cookiefile"] = str(cookie_path)
-            except (ValueError, UnicodeDecodeError) as exc:
-                raise RuntimeError("YOUTUBE_COOKIES_B64 must be base64-encoded Netscape cookies.txt data.") from exc
-        else:
-            print("YOUTUBE_COOKIES_B64 is not configured; YouTube may block GitHub-hosted runners with bot verification.")
-
-        try:
-            with yt_dlp.YoutubeDL(options) as downloader:
-                info = downloader.extract_info(url, download=True)
-                downloaded = Path(downloader.prepare_filename(info))
-            candidates = [path, path.with_suffix(".mp4"), downloaded]
-            actual = next((candidate for candidate in candidates if candidate.exists() and candidate.stat().st_size > 0), None)
-            if actual is None:
-                # FFmpeg may remux to MP4 while prepare_filename keeps the source extension.
-                actual = next((p for p in path.parent.glob(path.stem + ".*") if p.is_file() and p.stat().st_size > 0), None)
-            if actual is None:
-                raise RuntimeError(f"yt-dlp reported success but no downloaded file was found for {url}")
-            if actual != path:
-                actual.replace(path)
-        except Exception as exc:
-            message = str(exc)
-            if "confirm you’re not a bot" in message.lower() or "confirm you're not a bot" in message.lower():
-                raise RuntimeError(
-                    "YouTube blocked this GitHub-hosted runner with bot verification. "
-                    "Add a valid, lawfully obtained Netscape cookies.txt as the repository Actions secret "
-                    "YOUTUBE_COOKIES_B64 (base64-encoded), or use an official direct-video source. "
-                    "Do not commit cookies to the repository."
-                ) from exc
-            raise
-        finally:
-            if cookie_path and cookie_path.exists():
-                cookie_path.unlink()
-        return
+    parsed = urlparse(url)
+    media_host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not (
+        media_host == "parliament.gov.np" or media_host.endswith(".parliament.gov.np")
+    ):
+        raise RuntimeError(
+            f"Refusing non-official video source: {media_host or 'unknown host'}. "
+            "Only HTTPS media hosted on an official parliament.gov.np domain is allowed."
+        )
+    if any(token in media_host for token in ("youtube.com", "youtu.be")):
+        raise RuntimeError("YouTube sources are disabled. Use an official Parliament-hosted video file.")
     with s.get(url, stream=True, timeout=180, verify=False) as response:
         response.raise_for_status()
         with open(path, "wb") as f:
@@ -425,31 +350,29 @@ def main(collections_json, output_dir, max_collections=16, max_videos=24):
     data = json.loads(Path(collections_json).read_text(encoding="utf-8"))
     collections = data.get("collections", [])
 
-    selected = []
-    counts = {}
-    seen_collection = set()
-    for item in collections:
-        key = (item.get("source_id"), item.get("url"))
-        if key in seen_collection:
-            continue
-        source_id = item.get("source_id", "")
-        if counts.get(source_id, 0) >= max(1, max_collections // 2):
-            continue
-        selected.append(item)
-        seen_collection.add(key)
-        counts[source_id] = counts.get(source_id, 0) + 1
-        if len(selected) >= max_collections:
-            break
+    try:
+        from src.collection_selection import select_balanced_collections
+    except ModuleNotFoundError:
+        # When invoked as `python src/download_multi.py`, the script directory
+        # is first on sys.path; this fallback also supports direct script runs.
+        from collection_selection import select_balanced_collections
 
-    if len(selected) < max_collections:
-        for item in collections:
-            key = (item.get("source_id"), item.get("url"))
-            if key in seen_collection:
-                continue
-            selected.append(item)
-            seen_collection.add(key)
-            if len(selected) >= max_collections:
-                break
+    selected = select_balanced_collections(collections, max_collections)
+    print(
+        "Selected official collections by House/platform:",
+        {
+            f"{house} / {platform}": sum(
+                1 for item in selected
+                if item.get("house") == house and item.get("platform", "legacy_parliament") == platform
+            )
+            for house in sorted({item.get("house", "") for item in selected})
+            for platform in ("legacy_parliament", "digital_parliament")
+            if any(
+                item.get("house") == house and item.get("platform", "legacy_parliament") == platform
+                for item in selected
+            )
+        },
+    )
 
     s = session()
     out = Path(output_dir)
