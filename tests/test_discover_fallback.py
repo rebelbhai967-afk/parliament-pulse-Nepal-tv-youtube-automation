@@ -80,17 +80,16 @@ class DiscoverFallbackTests(unittest.TestCase):
         ):
             output = Path(temp_dir) / "collections.json"
             discover.discover(output)
-
-        payload = json.loads(output.read_text(encoding="utf-8"))
-        self.assertEqual(len(payload["collections"]), 4)
-        self.assertEqual(
-            {item["platform"] for item in payload["collections"]},
-            {"legacy_parliament", "digital_parliament"},
-        )
-        self.assertEqual(
-            {item["house"] for item in payload["collections"]},
-            {"National Assembly", "House of Representatives"},
-        )
+            payload = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(len(payload["collections"]), 4)
+            self.assertEqual(
+                {item["platform"] for item in payload["collections"]},
+                {"legacy_parliament", "digital_parliament"},
+            )
+            self.assertEqual(
+                {item["house"] for item in payload["collections"]},
+                {"National Assembly", "House of Representatives"},
+            )
 
     def test_partial_legacy_archive_is_preserved_and_missing_house_is_filled(self):
         with tempfile.TemporaryDirectory() as temp_dir:
