@@ -23,7 +23,7 @@ class BatchTranscriptionFailureTests(unittest.TestCase):
                     raise RuntimeError("simulated decoder failure")
                 return {"segments": [{"nepali": "नमस्कार"}]}
 
-            with patch.object(batch_transcribe, "WhisperModel", return_value=object()), patch.object(
+            with patch.object(batch_transcribe, "create_whisper_model", return_value=object()), patch.object(
                 batch_transcribe, "transcribe_video", side_effect=fake_transcribe
             ):
                 with self.assertRaisesRegex(RuntimeError, "Failing closed: 1 of 2"):
