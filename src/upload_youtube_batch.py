@@ -75,5 +75,6 @@ if __name__ == "__main__":
     parser.add_argument("--privacy", choices=["private", "unlisted", "public"], default="private")
     parser.add_argument("--kind", choices=["long", "short"], required=True)
     parser.add_argument("--publish-at", default="")
+    parser.add_argument("--index", type=int, default=None, help="Upload only this numbered Long/Short item")
     args = parser.parse_args()
-    main(args.masters, args.metadata_dir, args.client_secret, args.token, args.privacy, args.kind)
+    main(args.masters, args.metadata_dir, args.client_secret, args.token, args.privacy, args.kind, args.publish_at, args.index)
