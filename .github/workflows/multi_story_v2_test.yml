@@ -12,7 +12,7 @@ on:
       - "src/quality_control.py"
 
 concurrency:
-  group: parliament-pulse-v2-test
+  group: parliament-pulse-v2-test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -23,8 +23,9 @@ jobs:
       WHISPER_BEAM_SIZE: "1"
       WHISPER_TEMPERATURE: "0.0"
       WHISPER_CPU_THREADS: "2"
-      # Nepali speech accuracy takes priority over speed for subtitle source text.
-      WHISPER_TRANSCRIPTION_MODEL: "large-v3"
+      # Use the faster Whisper large-v3-turbo checkpoint for CPU-based batch runs.
+      # English translation remains independently quality-gated below.
+      WHISPER_TRANSCRIPTION_MODEL: "large-v3-turbo"
       WHISPER_TRANSLATION_MODEL: "large-v3"
 
     steps:
