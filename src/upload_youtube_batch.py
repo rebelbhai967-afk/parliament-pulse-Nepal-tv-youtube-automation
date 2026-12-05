@@ -30,7 +30,7 @@ def run_upload(video, item, client_secret, token, privacy, publish_at):
     return response
 
 
-def main(masters, metadata_dir, client_secret, token, privacy, kind, publish_at, only_index=None):
+def main(masters, metadata_dir, client_secret, token, privacy, kind, publish_at, only_index=None, dry_run=False):
     masters = Path(masters)
     metadata_dir = Path(metadata_dir)
     items = json.loads((metadata_dir / f"{kind}_metadata.json").read_text(encoding="utf-8"))
@@ -47,11 +47,17 @@ def main(masters, metadata_dir, client_secret, token, privacy, kind, publish_at,
             raise FileNotFoundError(video)
 
         print(f"\n=== YouTube {kind.upper()} {index:02d} ===")
-        response = run_upload(video, item, client_secret, token, privacy, publish_at)
+        if dry_run:
+            response = {}
+            status = "dry_run_validated_not_uploaded"
+            print(f"DRY RUN: would schedule {video} at {publish_at or 'immediately'} (privacy={privacy})")
+        else:
+            response = run_upload(video, item, client_secret, token, privacy, publish_at)
+            status = "uploaded_private_scheduled" if publish_at else "uploaded"
         results.append({
             "index": index,
             "video": str(video),
-            "status": "uploaded_private_scheduled" if publish_at else "uploaded",
+            "status": status,
             "youtube_video_id": response.get("id"),
             "youtube_url": (
                 f"https://www.youtube.com/watch?v={response.get('id')}"
@@ -63,7 +69,8 @@ def main(masters, metadata_dir, client_secret, token, privacy, kind, publish_at,
     (masters / f"youtube_{kind}_upload_report.json").write_text(
         json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    print(f"Uploaded {len(results)} {kind} videos.")
+    action = "Validated (no uploads)" if dry_run else "Uploaded"
+    print(f"{action}: {len(results)} {kind} videos.")
 
 
 if __name__ == "__main__":
@@ -76,5 +83,6 @@ if __name__ == "__main__":
     parser.add_argument("--kind", choices=["long", "short"], required=True)
     parser.add_argument("--publish-at", default="")
     parser.add_argument("--index", type=int, default=None, help="Upload only this numbered Long/Short item")
+    parser.add_argument("--dry-run", action="store_true", help="Validate selected files and schedule without contacting YouTube")
     args = parser.parse_args()
-    main(args.masters, args.metadata_dir, args.client_secret, args.token, args.privacy, args.kind, args.publish_at, args.index)
+    main(args.masters, args.metadata_dir, args.client_secret, args.token, args.privacy, args.kind, args.publish_at, args.index, args.dry_run)
