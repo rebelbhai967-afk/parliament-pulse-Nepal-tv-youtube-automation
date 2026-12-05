@@ -2,6 +2,7 @@ import argparse
 import json
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -30,7 +31,24 @@ def run_upload(video, item, client_secret, token, privacy, publish_at):
     return response
 
 
+
+def validate_publish_at(publish_at):
+    """Require a timezone-aware future timestamp before scheduling on YouTube."""
+    if not publish_at:
+        return
+    try:
+        scheduled = datetime.fromisoformat(publish_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError(
+            "--publish-at must be an ISO-8601/RFC3339 timestamp, for example 2026-12-06T14:15:00Z"
+        ) from exc
+    if scheduled.tzinfo is None or scheduled.utcoffset() is None:
+        raise ValueError("--publish-at must include a timezone, such as Z or +05:45.")
+    if scheduled <= datetime.now(timezone.utc):
+        raise ValueError(f"--publish-at must be in the future; received {publish_at}.")
+
 def main(masters, metadata_dir, client_secret, token, privacy, kind, publish_at, only_index=None, dry_run=False):
+    validate_publish_at(publish_at)
     masters = Path(masters)
     metadata_dir = Path(metadata_dir)
     items = json.loads((metadata_dir / f"{kind}_metadata.json").read_text(encoding="utf-8"))
