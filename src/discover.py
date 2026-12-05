@@ -2,6 +2,7 @@ import json
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -43,12 +44,39 @@ def digital_house(text):
     return ""
 
 
+def _inspect_digital_candidate(session, headers, candidate):
+    full, title, parent_text = candidate
+    house = digital_house(" ".join((title, parent_text)))
+    if house:
+        return full, title, parent_text, house
+    try:
+        detail = session.get(full, headers=headers, timeout=(5, 12))
+        detail.raise_for_status()
+        detail_soup = BeautifulSoup(detail.text, "html.parser")
+        for tag in detail_soup(["script", "style", "noscript", "svg"]):
+            tag.decompose()
+        detail_text = re.sub(r"\\s+", " ", detail_soup.get_text(" ", strip=True))
+        headings = " ".join(
+            x.get_text(" ", strip=True)
+            for x in detail_soup.find_all(["h1", "h2", "h3", "title"])
+        )
+        house = digital_house(headings) or digital_house(detail_text[:1800])
+        if not title or title == full:
+            title = (headings[:220] or (
+                detail_soup.title.get_text(" ", strip=True) if detail_soup.title else title
+            ))
+    except requests.RequestException as exc:
+        print(f"WARNING: Could not inspect official meeting page {full}: {exc}", file=sys.stderr)
+    return full, title, parent_text, house
+
+
 def discover_digital(session, headers):
     """Discover classifiable official Digital Parliament meeting pages.
 
-    Return whatever can be classified. The caller merges only the missing
-    House(s) with legacy archive results; one incomplete source must not
-    discard valid results from another official source.
+    Inspect a bounded set of recent pages concurrently: the public site can
+    rate-limit detail requests, and serially requesting every unknown link can
+    stall the entire source-discovery job. The legacy archives remain a
+    separate official source family and are merged by the caller.
     """
     response = session.get(DIGITAL_URL, headers=headers, timeout=(10, 35))
     response.raise_for_status()
@@ -64,32 +92,20 @@ def discover_digital(session, headers):
             continue
         seen.add(full)
         parent_text = link.parent.get_text(" ", strip=True) if link.parent else ""
-        title = re.sub(r"\s+", " ", link.get_text(" ", strip=True) or parent_text).strip()
+        title = re.sub(r"\\s+", " ", link.get_text(" ", strip=True) or parent_text).strip()
         candidates.append((full, title, parent_text))
 
+    # The page lists recent meetings first. Bound detail-page inspection to
+    # avoid a large serial crawl while still checking multiple pages per House.
+    candidates = candidates[:30]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        inspected = list(pool.map(
+            lambda candidate: _inspect_digital_candidate(session, headers, candidate),
+            candidates,
+        ))
+
     collections = []
-    for full, title, parent_text in candidates:
-        house = digital_house(" ".join((title, parent_text)))
-        if not house:
-            try:
-                detail = session.get(full, headers=headers, timeout=(10, 25))
-                detail.raise_for_status()
-                detail_soup = BeautifulSoup(detail.text, "html.parser")
-                for tag in detail_soup(["script", "style", "noscript", "svg"]):
-                    tag.decompose()
-                detail_text = re.sub(r"\s+", " ", detail_soup.get_text(" ", strip=True))
-                headings = " ".join(
-                    x.get_text(" ", strip=True)
-                    for x in detail_soup.find_all(["h1", "h2", "h3", "title"])
-                )
-                house = digital_house(headings) or digital_house(detail_text[:1800])
-                if not title or title == full:
-                    title = (headings[:220] or (
-                        detail_soup.title.get_text(" ", strip=True) if detail_soup.title else title
-                    ))
-            except requests.RequestException as exc:
-                print(f"WARNING: Could not inspect official meeting page {full}: {exc}", file=sys.stderr)
-                continue
+    for full, title, parent_text, house in inspected:
         if not house:
             print(f"WARNING: Skipping unclassified official meeting page: {full}", file=sys.stderr)
             continue
@@ -97,7 +113,7 @@ def discover_digital(session, headers):
         collections.append({
             "source_id": source_id,
             "house": house,
-            "title": re.sub(r"\s+", " ", title or parent_text or house).strip()[:240],
+            "title": re.sub(r"\\s+", " ", title or parent_text or house).strip()[:240],
             "url": full,
             "source_index": len(collections),
             "platform": "digital_parliament",
