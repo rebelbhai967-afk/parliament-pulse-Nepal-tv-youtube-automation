@@ -303,7 +303,7 @@ def build(story, kind, index, summaries):
     if contains_banned(description):
         description = "Discussion from the Official Parliament of Nepal video archive."
     hashtags = ["#NepalParliament", "#NepalPolitics", "#ParliamentNews", "#NepalNews", "#ParliamentPulseNepalTV"]
-    description = final_safe_text(description + "\\n\\n" + " ".join(hashtags))
+    description = final_safe_text(description + "\n\n" + " ".join(hashtags))
     return {
         "index": index, "title": title, "description": description,
         "tags": tags, "hashtags": hashtags, "category_id": "25", "privacy": "private",
