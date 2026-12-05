@@ -425,31 +425,24 @@ def main(collections_json, output_dir, max_collections=16, max_videos=24):
     data = json.loads(Path(collections_json).read_text(encoding="utf-8"))
     collections = data.get("collections", [])
 
-    selected = []
-    counts = {}
-    seen_collection = set()
-    for item in collections:
-        key = (item.get("source_id"), item.get("url"))
-        if key in seen_collection:
-            continue
-        source_id = item.get("source_id", "")
-        if counts.get(source_id, 0) >= max(1, max_collections // 2):
-            continue
-        selected.append(item)
-        seen_collection.add(key)
-        counts[source_id] = counts.get(source_id, 0) + 1
-        if len(selected) >= max_collections:
-            break
+    from src.collection_selection import select_balanced_collections
 
-    if len(selected) < max_collections:
-        for item in collections:
-            key = (item.get("source_id"), item.get("url"))
-            if key in seen_collection:
-                continue
-            selected.append(item)
-            seen_collection.add(key)
-            if len(selected) >= max_collections:
-                break
+    selected = select_balanced_collections(collections, max_collections)
+    print(
+        "Selected official collections by House/platform:",
+        {
+            f"{house} / {platform}": sum(
+                1 for item in selected
+                if item.get("house") == house and item.get("platform", "legacy_parliament") == platform
+            )
+            for house in sorted({item.get("house", "") for item in selected})
+            for platform in ("legacy_parliament", "digital_parliament")
+            if any(
+                item.get("house") == house and item.get("platform", "legacy_parliament") == platform
+                for item in selected
+            )
+        },
+    )
 
     s = session()
     out = Path(output_dir)
