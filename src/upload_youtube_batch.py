@@ -30,10 +30,14 @@ def run_upload(video, item, client_secret, token, privacy, publish_at):
     return response
 
 
-def main(masters, metadata_dir, client_secret, token, privacy, kind, publish_at):
+def main(masters, metadata_dir, client_secret, token, privacy, kind, publish_at, only_index=None):
     masters = Path(masters)
     metadata_dir = Path(metadata_dir)
     items = json.loads((metadata_dir / f"{kind}_metadata.json").read_text(encoding="utf-8"))
+    if only_index is not None:
+        items = [item for item in items if int(item.get("index", 0)) == only_index]
+        if not items:
+            raise RuntimeError(f"No {kind} metadata item found for index {only_index}")
 
     results = []
     for item in items:
