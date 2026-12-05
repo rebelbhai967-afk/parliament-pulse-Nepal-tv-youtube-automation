@@ -26,7 +26,6 @@ jobs:
       # Nepali speech accuracy takes priority over speed for subtitle source text.
       WHISPER_TRANSCRIPTION_MODEL: "large-v3"
       WHISPER_TRANSLATION_MODEL: "large-v3"
-      YOUTUBE_COOKIES_B64: ${{ secrets.YOUTUBE_COOKIES_B64 }}
 
     steps:
       - name: Checkout repository
