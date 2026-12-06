@@ -16,6 +16,10 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 
 def session():
     s = requests.Session()
+    # User-authorized compatibility mode for official Parliament domains only.
+    # All collection and media URLs are separately checked against the official
+    # parliament.gov.np domain allowlist before they are used.
+    s.verify = False
     s.headers.update(HEADERS)
     return s
 
