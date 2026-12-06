@@ -167,7 +167,7 @@ def is_procedural_label_text(text):
 
 
 def video_pages(collection, s):
-    response = s.get(collection["url"], timeout=35, verify=False)
+    response = s.get(collection["url"], timeout=35)
     response.raise_for_status()
     soup = BeautifulSoup(response.text, "html.parser")
     pages = []
@@ -253,7 +253,7 @@ def video_pages(collection, s):
 
 
 def source_from_page(page_url, s):
-    response = s.get(page_url, timeout=30, verify=False)
+    response = s.get(page_url, timeout=30)
     response.raise_for_status()
     soup = BeautifulSoup(response.text, "html.parser")
     title_candidates = []
@@ -338,7 +338,7 @@ def download(url, path, s):
         )
     if any(token in media_host for token in ("youtube.com", "youtu.be")):
         raise RuntimeError("YouTube sources are disabled. Use an official Parliament-hosted video file.")
-    with s.get(url, stream=True, timeout=180, verify=False) as response:
+    with s.get(url, stream=True, timeout=180) as response:
         response.raise_for_status()
         with open(path, "wb") as f:
             for chunk in response.iter_content(1024 * 1024):
