@@ -34,25 +34,26 @@ LEGACY_SOURCES = [
 
 
 def digital_house(text):
-    """Classify only explicit House labels from official meeting metadata.
-
-    The Digital Parliament site labels some standing committees as
-    "प्रतिनिधि सभा समिति" or "राष्ट्रिय सभा समिति". Those are still
-    explicitly attributable to one House; generic committees and joint
-    committees remain excluded.
-    """
+    """Classify an official meeting from its earliest explicit House label."""
     value = re.sub(r"\s+", " ", text or "")
     lower = value.lower()
     if "संयुक्त संसद" in value or "संयुक्त समिति" in value or "joint parliament" in lower:
         return ""
-    if "राष्ट्रिय सभा" in value or "national assembly" in lower:
-        return "National Assembly"
-    if "प्रतिनिधि सभा" in value or "house of representatives" in lower:
-        return "House of Representatives"
+    matches = []
+    for token, house in (
+        ("राष्ट्रिय सभा", "National Assembly"),
+        ("national assembly", "National Assembly"),
+        ("प्रतिनिधि सभा", "House of Representatives"),
+        ("house of representatives", "House of Representatives"),
+    ):
+        index = value.find(token) if token in value else lower.find(token)
+        if index >= 0:
+            matches.append((index, house))
+    if matches:
+        return min(matches, key=lambda item: item[0])[1]
     if "समिति" in value or "committee" in lower:
         return ""
     return ""
-
 
 def _inspect_digital_candidate(session, headers, candidate):
     full, title, parent_text = candidate
