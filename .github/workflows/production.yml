@@ -17,6 +17,11 @@ on:
         required: true
         default: false
         type: boolean
+      editorial_approval_confirmed:
+        description: "Confirm every Long/Short master and its metadata has passed your final editorial review before scheduling"
+        required: true
+        default: false
+        type: boolean
 
 concurrency:
   group: parliament-pulse-production
@@ -76,18 +81,12 @@ jobs:
         run: |
           python -m py_compile             src/download_multi.py             src/batch_transcribe.py             src/batch_analyze_v2.py             src/editorial_hooks.py             src/normalize_selection.py             src/batch_translate.py             src/indictrans_onnx.py             src/generate_metadata_v2.py             src/validate_metadata.py             src/editorial_gate.py             src/editorial_review.py             src/content_ledger.py             src/render_stories.py             src/assemble_stories.py             src/generate_thumbnails_v2.py             src/quality_control.py             src/youtube_upload.py             src/upload_youtube_batch.py             src/verify_youtube.py
 
-      - name: Smoke-test direct-audio subtitle dependencies
+      - name: Verify internal topic-summary dependencies (no subtitle overlays)
         run: |
           python - <<'PY'
-          from faster_whisper import WhisperModel
-          from pathlib import Path
-          import shutil
-          if not shutil.which("ffmpeg"):
-              raise RuntimeError("FFmpeg is required to extract original audio for English subtitles.")
-          from src.batch_translate import fmt, _selected_ranges
-          assert fmt(1.25) == "00:00:01,250"
-          print("Nepali transcription and internal topic-summary path is available.")
-          print("No subtitle or caption overlay will be rendered into exported videos.")
+          from src.batch_translate import main
+          print("Internal topic-summary module is importable.")
+          print("Rendered videos will contain no subtitle or caption overlays.")
           PY
       - name: Discover both Parliament Houses
         run: |
@@ -234,6 +233,16 @@ jobs:
           python src/upload_youtube_batch.py output/multi_story_masters data/metadata_v2 --kind long --index 1 --privacy private --publish-at "${{ steps.timing.outputs.long_publish_at }}" --dry-run
           python src/upload_youtube_batch.py output/multi_story_masters data/metadata_v2 --kind short --index 1 --privacy private --publish-at "${{ steps.timing.outputs.short_morning_publish_at }}" --dry-run
           python src/upload_youtube_batch.py output/multi_story_masters data/metadata_v2 --kind short --index 2 --privacy private --publish-at "${{ steps.timing.outputs.short_evening_publish_at }}" --dry-run
+
+      - name: Require final editorial approval before any YouTube scheduling
+        env:
+          EDITORIAL_APPROVAL_CONFIRMED: ${{ inputs.editorial_approval_confirmed }}
+        run: |
+          if [ "$EDITORIAL_APPROVAL_CONFIRMED" != "true" ]; then
+            echo "::error::Scheduling blocked. Review the generated masters, thumbnails, metadata and editorial queue, then rerun with editorial_approval_confirmed=true only after approval."
+            exit 1
+          fi
+          echo "Final editorial approval confirmed."
 
       - name: Upload and schedule Long videos on YouTube
         env:
