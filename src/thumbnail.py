@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -71,15 +72,24 @@ def make_thumbnail(video, title, output, start, vertical=False):
         f"line_spacing=10"
     )
 
-    run([
+    logo = Path(os.environ.get("CHANNEL_LOGO_PATH", "assets/channel_logo.png"))
+    command = [
         "ffmpeg", "-y",
         "-ss", str(max(0, float(start))),
         "-i", str(video),
         "-frames:v", "1",
-        "-vf", vf,
-        "-q:v", "2",
-        str(output),
-    ])
+    ]
+    if logo.is_file():
+        command += [
+            "-i", str(logo),
+            "-filter_complex",
+            f"[0:v]{vf}[base];[1:v]scale=170:-1[brand];[base][brand]overlay=W-w-32:32:format=auto[out]",
+            "-map", "[out]",
+        ]
+    else:
+        command += ["-vf", vf]
+    command += ["-q:v", "2", str(output)]
+    run(command)
 
     if not output.exists() or output.stat().st_size < 5000:
         raise RuntimeError(f"Thumbnail was not created correctly: {output}")
