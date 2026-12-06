@@ -65,6 +65,25 @@ jobs:
         run: |
           python -m py_compile src/discover.py src/download_multi.py src/collection_selection.py src/editorial_hooks.py src/batch_analyze_v2.py src/generate_metadata_v2.py src/batch_translate.py src/indictrans_onnx.py src/render_stories.py src/quality_control.py src/validate_metadata.py src/editorial_gate.py src/editorial_review.py src/normalize_selection.py
           python -m unittest discover -s tests -v
+          tmpdir=$(mktemp -d)
+          trap 'rm -rf "$tmpdir"' EXIT
+          cat > "$tmpdir/selection.json" <<'JSON'
+          {"long_stories":[{"opening_hook":{"text":"Test hook"},"speakers":["Speaker"],"houses":["National Assembly"]}],"short_stories":[]}
+          JSON
+          cat > "$tmpdir/gate.json" <<'JSON'
+          {"warnings":[]}
+          JSON
+          python src/editorial_review.py "$tmpdir/selection.json" "$tmpdir/gate.json" "$tmpdir/queue.json"
+          python - "$tmpdir/queue.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          report=json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert report["manual_review_required_before_publication"] is True
+          assert len(report["items"]) == 1
+          assert report["items"][0]["status"] == "REVIEW_REQUIRED"
+          assert report["items"][0]["reasons"] == []
+          print("PASS: editorial review queue builds and keeps items review-required.")
+          PY
 
       - name: Discover both Parliament Houses
         run: |
