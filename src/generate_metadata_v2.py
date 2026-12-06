@@ -283,7 +283,6 @@ def build(story, kind, index, summaries):
         f"Topic context: {safe_topic or topic_label}\n\n"
         "Source: Official Parliament of Nepal video archive. "
         "This edited clip removes non-substantive portions while preserving the meaning of the parliamentary statements. "
-        "English subtitles are provided for accessibility."
     )
     # Final metadata safety pass: translated summaries or source labels must never
     # leak loaded/clickbait wording into publishable descriptions.
