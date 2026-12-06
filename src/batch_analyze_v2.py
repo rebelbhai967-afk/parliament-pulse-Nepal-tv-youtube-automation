@@ -512,7 +512,7 @@ def main(input_dir, output_file):
         # contain a substantive transcript window. Do not discard the clip
         # solely because the archive label is procedural; transcript quality
         # and topic relevance are the editorial evidence.
-        if c["duration"] <= 89:
+        if c["duration"] <= 90:
             piece = dict(c)
             short_stories.append(enrich_piece({
                 "pieces": [piece],
@@ -555,7 +555,7 @@ def main(input_dir, output_file):
             "Candidate pool comes from both National Assembly and House of Representatives.",
             "Speaker names are included only when exposed by the official Parliament video page; otherwise no name is inferred.",
             "Long stories are 180–540 seconds (3–9 minutes) and use distinct parliamentary source windows.",
-            "Short/Reel stories are under 90 seconds and are selected from stories not used by the Long set.",
+            "Short/Reel stories are 90 seconds or less and are selected from stories not used by the Long set.",
             "Speaker names come from official Parliament video-page labels when available.",
             "Repeated speakers/videos are limited to improve coverage.",
             "Low-information procedural clips are not preferred.",
