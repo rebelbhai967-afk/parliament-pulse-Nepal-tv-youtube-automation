@@ -62,7 +62,8 @@ def _inspect_digital_candidate(session, headers, candidate):
     try:
         detail = session.get(full, headers=headers, timeout=(5, 12))
         detail.raise_for_status()
-        detail_soup = BeautifulSoup(detail.text, "html.parser")
+        raw_detail = detail.text
+        detail_soup = BeautifulSoup(raw_detail, "html.parser")
         for tag in detail_soup(["script", "style", "noscript", "svg"]):
             tag.decompose()
         detail_text = re.sub(r"\s+", " ", detail_soup.get_text(" ", strip=True))
@@ -70,7 +71,7 @@ def _inspect_digital_candidate(session, headers, candidate):
             x.get_text(" ", strip=True)
             for x in detail_soup.find_all(["h1", "h2", "h3", "title"])
         )
-        house = digital_house(headings) or digital_house(detail_text[:1800])
+        house = (digital_house(headings) or digital_house(detail_text[:5000])\n                 or digital_house(raw_detail[:20000]))
         if not title or title == full:
             title = (headings[:220] or (
                 detail_soup.title.get_text(" ", strip=True) if detail_soup.title else title
@@ -107,7 +108,7 @@ def discover_digital(session, headers):
 
     # The page lists recent meetings first. Bound detail-page inspection to
     # avoid a large serial crawl while still checking multiple pages per House.
-    candidates = candidates[:30]
+    candidates = candidates[:120]
     with ThreadPoolExecutor(max_workers=6) as pool:
         inspected = list(pool.map(
             lambda candidate: _inspect_digital_candidate(session, headers, candidate),
