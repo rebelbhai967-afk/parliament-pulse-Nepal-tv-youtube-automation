@@ -71,7 +71,11 @@ def _inspect_digital_candidate(session, headers, candidate):
             x.get_text(" ", strip=True)
             for x in detail_soup.find_all(["h1", "h2", "h3", "title"])
         )
-        house = (digital_house(headings) or digital_house(detail_text[:5000])\n                 or digital_house(raw_detail[:20000]))
+        house = (
+            digital_house(headings)
+            or digital_house(detail_text[:5000])
+            or digital_house(raw_detail[:20000])
+        )
         if not title or title == full:
             title = (headings[:220] or (
                 detail_soup.title.get_text(" ", strip=True) if detail_soup.title else title
