@@ -1,9 +1,9 @@
 """Validate stored YouTube OAuth credentials without uploading or modifying videos."""
 import argparse
-import os
 from pathlib import Path
 
-from src.youtube_upload import load_credentials, build_youtube_service
+# Executed by path from the repository root; this script's directory is on sys.path.
+from youtube_upload import load_credentials, build_youtube_service
 
 
 def main():
@@ -20,8 +20,7 @@ def main():
     if not credentials or not credentials.valid:
         raise SystemExit("FAIL: OAuth credentials are not valid after refresh.")
 
-    # Constructing the client verifies local dependency/configuration only.
-    # No YouTube API write method is called and no video is uploaded.
+    # Client construction does not invoke an API endpoint or upload anything.
     build_youtube_service(credentials)
     print("PASS: OAuth token is valid and YouTube API client initialized.")
     print("No channel identity/API permission check was performed; no videos were uploaded.")
