@@ -32,6 +32,7 @@ jobs:
       YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
     steps:
       - name: Validate explicit post-build approval
+        id: validate
         env:
           BUILD_RUN_ID: ${{ inputs.build_run_id }}
           APPROVAL_PHRASE: ${{ inputs.approval_phrase }}
@@ -39,16 +40,17 @@ jobs:
           set -euo pipefail
           [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Build run ID must be numeric."; exit 1; }
           [[ "$APPROVAL_PHRASE" == "APPROVE PUBLICATION" ]] || { echo "::error::Approval phrase did not match."; exit 1; }
-          run_json=$(gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json conclusion,workflowName,event)
+          run_json=$(gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --json conclusion,workflowName,event,headSha)
           echo "$run_json"
           [[ "$(jq -r .conclusion <<< "$run_json")" == "success" ]] || { echo "::error::Build run is not successful."; exit 1; }
           [[ "$(jq -r .workflowName <<< "$run_json")" == "Parliament Pulse Nepal Production" ]] || { echo "::error::Run is not the production build workflow."; exit 1; }
           [[ "$(jq -r .event <<< "$run_json")" == "workflow_dispatch" ]] || { echo "::error::Production build must be manually dispatched."; exit 1; }
+          echo "build_sha=$(jq -r .headSha <<< "$run_json")" >> "$GITHUB_OUTPUT"
 
       - name: Checkout the exact reviewed build commit
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ steps.validate.outputs.build_sha }}
 
       - name: Download the exact reviewed build package
         uses: actions/download-artifact@v6
