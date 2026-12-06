@@ -72,12 +72,9 @@ def ffmpeg_filter_path(path):
     return str(path.resolve()).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
 
 
-def render_segment(piece, subtitle_dir, output, kind, start, duration):
+def render_segment(piece, output, kind, start, duration):
     source = Path(piece["video"])
-    source_srt = Path(subtitle_dir) / f"{source.stem}.srt"
     output.parent.mkdir(parents=True, exist_ok=True)
-    local_srt = output.with_suffix(".segment.srt")
-    has_local_subtitles = make_segment_subtitles(source_srt, local_srt, start, duration)
     command = ["ffmpeg", "-y", "-ss", str(start), "-i", str(source), "-t", str(duration)]
     filters = []
     if kind == "short":
@@ -90,17 +87,8 @@ def render_segment(piece, subtitle_dir, output, kind, start, duration):
         ]
     else:
         filters += ["scale=1920:1080:force_original_aspect_ratio=decrease", "pad=1920:1080:(ow-iw)/2:(oh-ih)/2"]
-    if has_local_subtitles:
-        filters.append(
-            f"subtitles='{ffmpeg_filter_path(local_srt)}':force_style="
-            "'FontName=DejaVu Sans,FontSize=14,Outline=1,Shadow=0,Alignment=2,MarginV=90,WrapStyle=2'"
-        )
     command += ["-vf", ",".join(filters), "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-c:a", "aac", "-b:a", "128k", str(output)]
-    try:
-        run(command)
-    finally:
-        if local_srt.exists():
-            local_srt.unlink()
+    run(command)
 
 
 def concat_two(first, second, output):
@@ -109,7 +97,7 @@ def concat_two(first, second, output):
     run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(output)])
 
 
-def render_piece(piece, subtitle_dir, output, kind):
+def render_piece(piece, output, kind):
     start = float(piece["start"])
     end = float(piece["end"])
     if end <= start:
@@ -123,17 +111,17 @@ def render_piece(piece, subtitle_dir, output, kind):
     output.parent.mkdir(parents=True, exist_ok=True)
 
     if hook_duration < 1.0 or main_duration < 1.0:
-        render_segment(piece, subtitle_dir, output, kind, start, end - start)
+        render_segment(piece, output, kind, start, end - start)
         return
 
     hook_file = output.with_name(output.stem + "_hook.mp4")
     main_file = output.with_name(output.stem + "_main.mp4")
-    render_segment(piece, subtitle_dir, hook_file, kind, hook_start, hook_duration)
-    render_segment(piece, subtitle_dir, main_file, kind, main_start, main_duration)
+    render_segment(piece, hook_file, kind, hook_start, hook_duration)
+    render_segment(piece, main_file, kind, main_start, main_duration)
     concat_two(hook_file, main_file, output)
 
 
-def main(selection_path, subtitle_dir, output_dir):
+def main(selection_path, output_dir):
     data = json.loads(Path(selection_path).read_text(encoding="utf-8"))
     out = Path(output_dir)
     work = out / ".pieces"
@@ -141,11 +129,11 @@ def main(selection_path, subtitle_dir, output_dir):
     for kind, key in (("long", "long_stories"), ("short", "short_stories")):
         for index, story in enumerate(data.get(key, []), 1):
             for part, piece in enumerate(story.get("pieces", []), 1):
-                render_piece(piece, subtitle_dir, work / f"{kind}_{index:02d}_{part:02d}.mp4", kind)
+                render_piece(piece, work / f"{kind}_{index:02d}_{part:02d}.mp4", kind)
             print(f"Prepared {kind} story {index}")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
-        raise SystemExit("Usage: python src/render_stories.py <selection_json> <subtitle_dir> <output_dir>")
-    main(sys.argv[1], sys.argv[2], sys.argv[3])
+    if len(sys.argv) != 3:
+        raise SystemExit("Usage: python src/render_stories.py <selection_json> <output_dir>")
+    main(sys.argv[1], sys.argv[2])

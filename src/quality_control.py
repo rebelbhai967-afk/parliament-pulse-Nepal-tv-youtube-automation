@@ -267,7 +267,7 @@ def clean_list(values):
     }
 
 
-def main(selection_path, masters_dir, thumbnails_dir, subtitles_dir):
+def main(selection_path, masters_dir, thumbnails_dir):
     selection = json.loads(Path(selection_path).read_text(encoding="utf-8"))
     masters = Path(masters_dir)
     thumbs = Path(thumbnails_dir)
@@ -276,9 +276,6 @@ def main(selection_path, masters_dir, thumbnails_dir, subtitles_dir):
     shorts = selection.get("short_stories", [])
 
     errors = []
-
-    validate_subtitles(selection, subtitles_dir, errors)
-    validate_english_quality(selection, subtitles_dir, errors)
 
     if len(longs) != 2:
         errors.append(f"Expected exactly 2 long stories, found {len(longs)}")
@@ -404,11 +401,9 @@ def main(selection_path, masters_dir, thumbnails_dir, subtitles_dir):
         raise SystemExit(1)
 
     report = {
-        # "passed" refers only to technical/structural checks below. It does
-        # not certify that Whisper's English translation preserves Nepali meaning.
-        "status": "technical_checks_passed_human_review_required",
+        "status": "technical_checks_passed",
         "technical_checks_passed": True,
-        "subtitle_semantic_review_required": True,
+        "subtitle_semantic_review_required": False,
         "publication_ready": False,
         "long_count": len(longs),
         "short_count": len(shorts),
@@ -421,27 +416,15 @@ def main(selection_path, masters_dir, thumbnails_dir, subtitles_dir):
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     print("")
-    print("TECHNICAL QC PASSED; HUMAN SUBTITLE MEANING REVIEW STILL REQUIRED")
+    print("TECHNICAL QC PASSED; editorial approval and publication authorization remain separate gates.")
     print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "--subtitles-only":
-        selection = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-        errors = []
-        validate_subtitles(selection, sys.argv[3], errors)
-        validate_english_quality(selection, sys.argv[3], errors)
-        if errors:
-            print("SUBTITLE QUALITY FAILED")
-            for error in errors:
-                print(f"- {error}")
-            raise SystemExit(1)
-        print("SUBTITLE LEXICAL SCREEN PASSED; this is not a substitute for human review.")
-    elif len(sys.argv) == 5:
+    if len(sys.argv) == 4:
         main(*sys.argv[1:])
     else:
         raise SystemExit(
-            "Usage: python src/quality_control.py <selection_json> <masters_dir> "
-            "<thumbnails_dir> <subtitles_dir>\n"
-            "   or: python src/quality_control.py --subtitles-only <selection_json> <subtitles_dir>"
+            "Usage: python src/quality_control.py <selection_json> "
+            "<masters_dir> <thumbnails_dir>"
         )
