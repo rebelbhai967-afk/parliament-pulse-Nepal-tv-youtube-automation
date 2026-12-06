@@ -63,7 +63,7 @@ jobs:
 
       - name: Compile editorial pipeline and run source-discovery regression tests
         run: |
-          python -m py_compile src/discover.py src/download_multi.py src/collection_selection.py src/editorial_hooks.py src/batch_analyze_v2.py src/generate_metadata_v2.py src/batch_translate.py src/indictrans_onnx.py src/render_stories.py src/quality_control.py src/validate_metadata.py src/editorial_gate.py src/editorial_review.py src/normalize_selection.py
+          python -m py_compile src/discover.py src/download_multi.py src/collection_selection.py src/editorial_hooks.py src/batch_analyze_v2.py src/generate_metadata_v2.py src/batch_translate.py src/indictrans_onnx.py src/render_stories.py src/thumbnail.py src/quality_control.py src/validate_metadata.py src/editorial_gate.py src/editorial_review.py src/normalize_selection.py
           python -m unittest discover -s tests -v
           tmpdir=$(mktemp -d)
           trap 'rm -rf "$tmpdir"' EXIT
