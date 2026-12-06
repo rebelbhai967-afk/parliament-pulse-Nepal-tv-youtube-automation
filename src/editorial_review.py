@@ -13,6 +13,7 @@ def main(selection_path, gate_report_path, output_path):
 
     for kind in ("long", "short"):
         for index, story in enumerate(selection.get(f"{kind}_stories", []), 1):
+            reasons = []
             hook = story.get("opening_hook") or {}
             if not hook.get("text"):
                 reasons.append("missing_hook")
