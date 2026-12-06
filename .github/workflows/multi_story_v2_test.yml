@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - ".github/workflows/multi_story_v2_test.yml"
+      - ".github/workflows/production.yml"
       - "src/batch_translate.py"
       - "src/batch_transcribe.py"
       - "src/discover.py"
@@ -154,7 +155,7 @@ jobs:
       - name: Render cold-open hooks and main story pieces without subtitle overlays
         run: |
           mkdir -p output/multi_story_pieces
-          python src/render_stories.py data/multi_story_selection.json data/subtitles_v2 output/multi_story_pieces
+          python src/render_stories.py data/multi_story_selection.json output/multi_story_pieces
 
       - name: Assemble Long and separate Short masters
         run: |
@@ -168,7 +169,7 @@ jobs:
 
       - name: Automated quality control
         run: |
-          python src/quality_control.py data/multi_story_selection.json output/multi_story_masters output/multi_story_thumbnails data/subtitles_v2
+          python src/quality_control.py data/multi_story_selection.json output/multi_story_masters output/multi_story_thumbnails
 
       - name: Verify story targets
         run: |
