@@ -45,6 +45,11 @@ jobs:
           [[ "$(jq -r .workflowName <<< "$run_json")" == "Parliament Pulse Nepal Production" ]] || { echo "::error::Run is not the production build workflow."; exit 1; }
           [[ "$(jq -r .event <<< "$run_json")" == "workflow_dispatch" ]] || { echo "::error::Production build must be manually dispatched."; exit 1; }
 
+      - name: Checkout the exact reviewed build commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
       - name: Download the exact reviewed build package
         uses: actions/download-artifact@v6
         with:
@@ -85,10 +90,6 @@ jobs:
       - name: Install publishing dependencies
         run: pip install -r requirements.txt
 
-      - name: Checkout the exact reviewed build commit
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
 
       - name: Upload and schedule approved Long video
         run: |
