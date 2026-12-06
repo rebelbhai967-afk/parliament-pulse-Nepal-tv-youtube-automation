@@ -134,8 +134,17 @@ def final_safe_text(text):
     return re.sub(r"\s+", " ", value).strip(" |:-")
 
 def english_keywords(text):
-    words = re.findall(r"[A-Za-z][A-Za-z'-]{2,}", text)
-    return list(dict.fromkeys(words))
+    stopwords = {
+        "about", "after", "again", "against", "also", "been", "being", "between",
+        "but", "can", "could", "does", "doing", "done", "each", "even", "from",
+        "give", "has", "have", "here", "how", "into", "its", "just", "more",
+        "most", "not", "our", "out", "over", "same", "should", "some", "such",
+        "than", "that", "the", "their", "them", "then", "there", "these", "they",
+        "this", "those", "through", "under", "very", "was", "were", "what",
+        "when", "where", "which", "while", "will", "with", "would", "you", "your",
+    }
+    words = re.findall(r"[A-Za-z][A-Za-z'-]{3,}", text)
+    return list(dict.fromkeys(w for w in words if w.lower() not in stopwords))
 
 def source_topic_label(title):
     title = clean(title)
@@ -217,16 +226,21 @@ def build(story, kind, index, summaries):
     hook = story.get("opening_hook") or {}
     hook_text = clean(hook.get("text"))
     house_text = houses[0] if houses else "Nepal Parliament"
+    max_title_len = 88 if kind == "short" else 100
+    suffix = f" | {house_text}"
     if kind == "long":
-        title = f"{speaker_text} | {title_topic[:58]} | {house_text}"
+        prefix = f"{speaker_text} | "
     else:
         speaker = speakers[0] if speakers else safe_speaker(story.get("speaker"))
-        # Shorts need a compact mobile-first title. Keep the complete title
-        # under 90 characters so the validator and downstream platforms do not
-        # receive truncated/overlong titles.
-        short_prefix = f"{speaker} | " if speaker else ""
-        available = max(20, 88 - len(short_prefix) - len(house_text) - 3)
-        title = f"{short_prefix}{title_topic[:available]} | {house_text}"
+        prefix = f"{speaker} | " if speaker else ""
+    # Reserve the complete House attribution first; never cut it mid-word.
+    if len(prefix) + len(suffix) + 12 > max_title_len:
+        prefix = "Nepal Parliament | " if kind == "long" else ""
+    available = max(1, max_title_len - len(prefix) - len(suffix))
+    topic_part = title_topic[:available]
+    if len(title_topic) > available and " " in topic_part:
+        topic_part = topic_part.rsplit(" ", 1)[0]
+    title = f"{prefix}{topic_part.rstrip(' |:-')}{suffix}"
 
     title = neutralize_loaded_terms(title)
     title = re.sub(r"\s+", " ", title).strip()
@@ -291,7 +305,7 @@ def build(story, kind, index, summaries):
         "Which point from this discussion should we document next?"
     ]
     community_prompt = prompts[(index - 1) % len(prompts)]
-    description += f"\\n\\nCommunity note: {community_prompt}"
+    description += f"\n\nCommunity note: {community_prompt}"
     # Final deterministic scrub after every field has been assembled.
     title = final_safe_text(title)
     topic_label = final_safe_text(topic_label)
