@@ -186,6 +186,20 @@ def discover_legacy(session, headers):
             source_count += 1
         if not source_count:
             print(f"WARNING: Legacy archive returned no collection links for {source['house']}.", file=sys.stderr)
+    # The National Assembly also publishes a dedicated official video
+    # collection page. Keep it as a targeted fallback when the general Nepali
+    # archive endpoint is unavailable or returns no collection links.
+    na_archive = "https://na.parliament.gov.np/en/videos/National-Assembly-Nepal"
+    if not any(item.get("source_id") == "national_assembly" for item in collections):
+        collections.append({
+            "source_id": "national_assembly",
+            "house": "National Assembly",
+            "title": "National Assembly official video archive",
+            "url": na_archive,
+            "source_index": len(collections),
+            "platform": "legacy_parliament",
+        })
+        print("Added targeted official National Assembly video archive fallback.")
     return collections
 
 def discover(output_path):

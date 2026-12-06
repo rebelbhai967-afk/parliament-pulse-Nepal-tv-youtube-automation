@@ -98,6 +98,29 @@ class DiscoverFallbackTests(unittest.TestCase):
                 {"National Assembly", "House of Representatives"},
             )
 
+    def test_national_assembly_dedicated_archive_is_added_when_general_archive_fails(self):
+        class NationalArchiveFallbackSession(FakeSession):
+            def get(self, url, **kwargs):
+                if url == "https://na.parliament.gov.np/np/videos":
+                    import requests
+                    raise requests.ConnectionError("general archive unavailable")
+                if url == "https://hr.parliament.gov.np/en/videos":
+                    return FakeResponse('<a href="/en/videos/hr-session">House archive</a>')
+                raise AssertionError(f"Unexpected URL requested: {url}")
+
+        with patch.object(discover.requests, "Session", NationalArchiveFallbackSession), patch.object(
+            discover, "discover_digital", return_value=[]
+        ), patch.object(discover.time, "sleep", lambda *_: None):
+            with tempfile.TemporaryDirectory() as temp_dir:
+                output = Path(temp_dir) / "collections.json"
+                discover.discover(output)
+                payload = json.loads(output.read_text(encoding="utf-8"))
+
+        na = [x for x in payload["collections"] if x["house"] == "National Assembly"]
+        self.assertEqual(len(na), 1)
+        self.assertEqual(na[0]["url"], "https://na.parliament.gov.np/en/videos/National-Assembly-Nepal")
+        self.assertEqual(na[0]["platform"], "legacy_parliament")
+
     def test_partial_legacy_archive_is_preserved_and_missing_house_is_filled(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             output = Path(temp_dir) / "collections.json"
