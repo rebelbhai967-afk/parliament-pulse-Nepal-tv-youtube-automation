@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 import sys
@@ -75,6 +76,8 @@ def ffmpeg_filter_path(path):
 def render_segment(piece, output, kind, start, duration):
     source = Path(piece["video"])
     output.parent.mkdir(parents=True, exist_ok=True)
+    logo = Path(os.environ.get("CHANNEL_LOGO_PATH", "assets/channel_logo.png"))
+    use_logo = logo.is_file()
     command = ["ffmpeg", "-y", "-ss", str(start), "-i", str(source), "-t", str(duration)]
     filters = []
     if kind == "short":
@@ -83,11 +86,23 @@ def render_segment(piece, output, kind, start, duration):
             "split=2[bg][fg]",
             "[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=18:8[bg]",
             "[fg]scale=1080:-2[fg]",
-            "[bg][fg]overlay=0:(H-h)/2"
+            "[bg][fg]overlay=0:(H-h)/2[base]"
         ]
     else:
-        filters += ["scale=1920:1080:force_original_aspect_ratio=decrease", "pad=1920:1080:(ow-iw)/2:(oh-ih)/2"]
-    command += ["-vf", ",".join(filters), "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-c:a", "aac", "-b:a", "128k", str(output)]
+        filters += [
+            "scale=1920:1080:force_original_aspect_ratio=decrease",
+            "pad=1920:1080:(ow-iw)/2:(oh-ih)/2[base]"
+        ]
+    if use_logo:
+        command += ["-i", str(logo)]
+        filters += [
+            "[1:v]scale=180:-1[brand]",
+            "[base][brand]overlay=W-w-36:36:format=auto[out]"
+        ]
+        command += ["-filter_complex", ";".join(filters), "-map", "[out]", "-map", "0:a?"]
+    else:
+        command += ["-filter_complex", ";".join(filters), "-map", "[base]", "-map", "0:a?"]
+    command += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-c:a", "aac", "-b:a", "128k", str(output)]
     run(command)
 
 
