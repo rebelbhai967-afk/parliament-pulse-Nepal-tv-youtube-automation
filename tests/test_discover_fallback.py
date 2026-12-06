@@ -40,6 +40,11 @@ class FakeSession:
 
 
 class DiscoverFallbackTests(unittest.TestCase):
+    def test_digital_house_classifies_explicit_house_affiliated_committees(self):
+        self.assertEqual(discover.digital_house("प्रतिनिधि सभा समिति"), "House of Representatives")
+        self.assertEqual(discover.digital_house("राष्ट्रिय सभा समिति"), "National Assembly")
+        self.assertEqual(discover.digital_house("संयुक्त संसद बैठक"), "")
+        self.assertEqual(discover.digital_house("कृषि तथा प्राकृतिक स्रोत समिति"), "")
     def test_digital_archive_is_kept_as_reserve_when_legacy_has_both_houses(self):
         legacy = [
             {
