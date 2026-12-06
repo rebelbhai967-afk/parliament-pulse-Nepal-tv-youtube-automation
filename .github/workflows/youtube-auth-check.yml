@@ -1,0 +1,47 @@
+name: YouTube OAuth Authentication Check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: youtube-oauth-auth-check
+  cancel-in-progress: false
+
+jobs:
+  auth-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      YOUTUBE_CLIENT_SECRET_JSON: ${{ secrets.YOUTUBE_CLIENT_SECRET_JSON }}
+      YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install YouTube API dependencies
+        run: pip install -r requirements.txt
+
+      - name: Check secret presence without displaying values
+        run: |
+          test -n "$YOUTUBE_CLIENT_SECRET_JSON" || { echo "::error::Missing YOUTUBE_CLIENT_SECRET_JSON"; exit 1; }
+          test -n "$YOUTUBE_TOKEN_JSON" || { echo "::error::Missing YOUTUBE_TOKEN_JSON"; exit 1; }
+          echo "Both required secrets are present."
+
+      - name: Validate OAuth token and initialize API client
+        run: |
+          umask 077
+          printf '%s' "$YOUTUBE_CLIENT_SECRET_JSON" > client_secret.json
+          printf '%s' "$YOUTUBE_TOKEN_JSON" > token.json
+          python src/youtube_auth_check.py --client-secret client_secret.json --token token.json
+
+      - name: Remove OAuth files
+        if: always()
+        run: rm -f client_secret.json token.json
