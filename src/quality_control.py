@@ -309,7 +309,7 @@ def main(selection_path, masters_dir, thumbnails_dir, subtitles_dir):
             errors.append(f"Long {i}: invalid hook score")
         path = masters / f"long_{i:02d}.mp4"
         try:
-            duration = check_video(path, 181, 600, 1920, 1080)
+            duration = check_video(path, 180, 540, 1920, 1080)
             if not has_audio(path):
                 errors.append(f"Long {i}: rendered master has no audio stream")
             print(f"LONG {i:02d}: {duration:.1f}s OK")
@@ -333,7 +333,7 @@ def main(selection_path, masters_dir, thumbnails_dir, subtitles_dir):
     for i, story in enumerate(shorts, 1):
         path = masters / f"short_{i:02d}.mp4"
         try:
-            duration = check_video(path, 1, 89.999, 1080, 1920)
+            duration = check_video(path, 1, 90, 1080, 1920)
             if not has_audio(path):
                 errors.append(f"Short {i}: rendered master has no audio stream")
             silence = max_silence_seconds(path)

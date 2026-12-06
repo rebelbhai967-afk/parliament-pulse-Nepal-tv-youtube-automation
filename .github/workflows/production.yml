@@ -12,6 +12,11 @@ on:
         type: choice
         options:
           - daily
+      footage_reuse_authorized:
+        description: "Confirm you have permission or a valid licence to reuse the official Parliament footage on YouTube"
+        required: true
+        default: false
+        type: boolean
       subtitles_reviewed:
         description: "Confirm you reviewed the latest V2 English subtitles and approve publishing this production run"
         required: true
@@ -45,6 +50,16 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.11"
+
+      - name: Require explicit footage reuse permission
+        env:
+          FOOTAGE_REUSE_AUTHORIZED: ${{ inputs.footage_reuse_authorized }}
+        run: |
+          if [ "$FOOTAGE_REUSE_AUTHORIZED" != "true" ]; then
+            echo "::error::Production blocked. Confirm you have permission or a valid licence to reuse the official Parliament footage on YouTube."
+            exit 1
+          fi
+          echo "Explicit footage reuse permission confirmed."
 
       - name: Require explicit subtitle quality approval before spending runner time
         env:

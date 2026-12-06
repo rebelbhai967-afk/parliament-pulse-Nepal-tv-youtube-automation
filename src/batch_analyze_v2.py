@@ -178,7 +178,7 @@ def build_long_windows(segments, max_windows=3):
         return []
     total_start = float(segments[0].get("start", 0))
     total_end = float(segments[-1].get("end", total_start))
-    if total_end - total_start < 181:
+    if total_end - total_start < 180:
         return []
 
     anchors = []
@@ -195,7 +195,7 @@ def build_long_windows(segments, max_windows=3):
         start_target = max(total_start, min(anchor_start - 45, total_end - 240))
         end_target = min(total_end, start_target + 240)
         if end_target - start_target < 181:
-            start_target = max(total_start, end_target - 181)
+            start_target = max(total_start, end_target - 180)
 
         left = min(range(len(segments)), key=lambda j: abs(float(segments[j].get("start", 0)) - start_target))
         right = next(
@@ -205,7 +205,7 @@ def build_long_windows(segments, max_windows=3):
         )
         start = float(segments[left].get("start", start_target))
         end = float(segments[right].get("end", end_target))
-        if 181 <= end - start <= 300:
+        if 180 <= end - start <= 300:
             window_segments = segments[left:right + 1]
             if any(looks_hallucinated_nepali(clean(s.get("nepali", ""))) for s in window_segments):
                 continue
@@ -423,7 +423,7 @@ def main(input_dir, output_file):
             )
             for other in related:
                 total = anchor["duration"] + other["duration"]
-                if not 181 <= total <= 600:
+                if not 180 <= total <= 540:
                     continue
                 if similarity(anchor["text"], other["text"]) < 0.02:
                     continue
@@ -478,7 +478,7 @@ def main(input_dir, output_file):
                 key=lambda x: (similarity(anchor["text"], x["text"]), x["score"]), reverse=True)
             for other in related:
                 total = anchor["duration"] + other["duration"]
-                if not 181 <= total <= 600:
+                if not 180 <= total <= 540:
                     continue
                 sim = similarity(anchor["text"], other["text"])
                 if sim < 0.02:
@@ -512,7 +512,7 @@ def main(input_dir, output_file):
         # contain a substantive transcript window. Do not discard the clip
         # solely because the archive label is procedural; transcript quality
         # and topic relevance are the editorial evidence.
-        if c["duration"] <= 89:
+        if c["duration"] <= 90:
             piece = dict(c)
             short_stories.append(enrich_piece({
                 "pieces": [piece],
@@ -554,8 +554,8 @@ def main(input_dir, output_file):
         "selection_rules": [
             "Candidate pool comes from both National Assembly and House of Representatives.",
             "Speaker names are included only when exposed by the official Parliament video page; otherwise no name is inferred.",
-            "Long stories are 181–600 seconds and use distinct parliamentary source windows.",
-            "Short/Reel stories are under 90 seconds and are selected from stories not used by the Long set.",
+            "Long stories are 180–540 seconds (3–9 minutes) and use distinct parliamentary source windows.",
+            "Short/Reel stories are 90 seconds or less and are selected from stories not used by the Long set.",
             "Speaker names come from official Parliament video-page labels when available.",
             "Repeated speakers/videos are limited to improve coverage.",
             "Low-information procedural clips are not preferred.",
