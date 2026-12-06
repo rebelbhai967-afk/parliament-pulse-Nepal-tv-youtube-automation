@@ -129,7 +129,7 @@ def discover_legacy(session, headers):
         last_error = None
         for attempt in range(1, 4):
             try:
-                response = session.get(source["url"], headers=headers, timeout=(10, 30), verify=False)
+                response = session.get(source["url"], headers=headers, timeout=(10, 30))
                 response.raise_for_status()
                 break
             except requests.RequestException as exc:
