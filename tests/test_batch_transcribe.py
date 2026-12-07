@@ -35,5 +35,46 @@ class BatchTranscriptionFailureTests(unittest.TestCase):
             self.assertFalse((transcripts / "video_02.wav").exists())
 
 
+    def test_transcription_uses_cpu_fast_path_without_word_timestamps(self):
+        class Info:
+            language = "ne"
+            language_probability = 0.99
+
+        class Segment:
+            start = 0.0
+            end = 1.0
+            text = "नमस्कार"
+            avg_logprob = -0.1
+            compression_ratio = 1.0
+            no_speech_prob = 0.0
+
+        class Model:
+            def __init__(self):
+                self.kwargs = None
+
+            def transcribe(self, audio_path, **kwargs):
+                self.kwargs = kwargs
+                return iter([Segment()]), Info()
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            video = root / "video_01.mp4"
+            output = root / "video_01.json"
+            video.write_bytes(b"video")
+            model = Model()
+
+            with patch.object(batch_transcribe, "run_ffmpeg"), patch.dict(
+                "os.environ",
+                {"WHISPER_BEAM_SIZE": "1", "WHISPER_TEMPERATURE": "0.0"},
+            ):
+                result = batch_transcribe.transcribe_video(model, video, output)
+
+            self.assertEqual(result["segments"][0]["nepali"], "नमस्कार")
+            self.assertEqual(model.kwargs["beam_size"], 1)
+            self.assertEqual(model.kwargs["temperature"], 0.0)
+            self.assertFalse(model.kwargs["word_timestamps"])
+            self.assertTrue(output.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
