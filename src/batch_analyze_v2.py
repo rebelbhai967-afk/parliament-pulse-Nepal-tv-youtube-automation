@@ -3,7 +3,10 @@ import re
 import sys
 from pathlib import Path
 
-from editorial_hooks import enrich_piece
+try:
+    from .editorial_hooks import enrich_piece
+except ImportError:  # Support direct script execution from the src directory.
+    from editorial_hooks import enrich_piece
 
 KEYWORDS = {
     "प्रधानमन्त्री": 6, "मन्त्री": 5, "अर्थमन्त्री": 6, "सभामुख": 4, "अध्यक्ष": 4,
