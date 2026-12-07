@@ -26,12 +26,12 @@ def transcribe_video(model, video_path, output_path):
     audio_path = output.parent / f"{video.stem}.wav"
     run_ffmpeg(video, audio_path)
 
-    beam_size = int(os.getenv("WHISPER_BEAM_SIZE", "5"))
+    beam_size = int(os.getenv("WHISPER_BEAM_SIZE", "1"))
     temperature = os.getenv("WHISPER_TEMPERATURE", "0.0")
     temperature_value = float(temperature)
-    temperatures = [temperature_value, 0.2, 0.4] if temperature_value == 0.0 else temperature_value
+    temperatures = temperature_value
     model_name = os.getenv("WHISPER_TRANSCRIPTION_MODEL", "large-v3-turbo")
-    print(f"Whisper: {model_name} / int8 / beam={beam_size} / temperature={temperatures}")
+    print(f"Whisper: {model_name} / int8 / beam={beam_size} / temperature={temperatures} / word_timestamps=off", flush=True)
 
     segments, info = model.transcribe(
         str(audio_path),
@@ -45,7 +45,7 @@ def transcribe_video(model, video_path, output_path):
         no_speech_threshold=0.6,
         vad_filter=True,
         vad_parameters={"min_silence_duration_ms": 500},
-        word_timestamps=True,
+        word_timestamps=False,
         initial_prompt=(
             "यो नेपालको संघीय संसदको औपचारिक बैठक हो। "
             "नेपाली भाषामा सभामुख, अध्यक्ष, सांसद, मन्त्री "
@@ -80,7 +80,7 @@ def transcribe_video(model, video_path, output_path):
     if audio_path.exists():
         audio_path.unlink()
 
-    print(f"TRANSCRIPTION COMPLETE: {output}")
+    print(f"TRANSCRIPTION COMPLETE: {output}", flush=True)
     print(f"Segments: {len(transcript['segments'])}")
     return transcript
 
@@ -93,7 +93,7 @@ def create_whisper_model(model_name):
         model_name,
         device="cpu",
         compute_type="int8",
-        cpu_threads=int(os.getenv("WHISPER_CPU_THREADS", "2")),
+        cpu_threads=int(os.getenv("WHISPER_CPU_THREADS", "4")),
         num_workers=1
     )
 
@@ -107,7 +107,7 @@ def transcribe_directory(input_dir, output_dir):
     if not videos:
         raise RuntimeError(f"No video_*.mp4 files found in {input_path}")
 
-    print(f"BATCH TRANSCRIPTION: {len(videos)} videos")
+    print(f"BATCH TRANSCRIPTION: {len(videos)} videos", flush=True)
 
     model_name = os.getenv("WHISPER_TRANSCRIPTION_MODEL", "large-v3-turbo")
     print(f"Loading transcription model: {model_name}")
@@ -119,7 +119,7 @@ def transcribe_directory(input_dir, output_dir):
 
     for index, video in enumerate(videos, start=1):
         output_file = output_path / f"{video.stem}.json"
-        print(f"VIDEO {index}/{len(videos)}: {video.name}")
+        print(f"VIDEO {index}/{len(videos)}: {video.name}", flush=True)
 
         if output_file.exists() and output_file.stat().st_size > 100:
             print(f"Skipping existing transcript: {output_file}")
