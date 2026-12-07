@@ -1,6 +1,9 @@
+import sys
 import unittest
+from pathlib import Path
 
-from src.batch_analyze_v2 import transcript_quality_issues
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from batch_analyze_v2 import transcript_quality_issues
 
 
 class TranscriptQualityGateTests(unittest.TestCase):
@@ -8,7 +11,8 @@ class TranscriptQualityGateTests(unittest.TestCase):
         text = (
             "सरकारले आगामी आर्थिक वर्षको बजेट र विकास योजनाबारे संसदमा जानकारी दिएको छ। "
             "सांसदहरूले शिक्षा स्वास्थ्य रोजगारी तथा सार्वजनिक सेवाका विषयमा प्रश्न उठाएका छन्। "
-            "सम्बन्धित मन्त्रीले उठेका प्रश्नको जवाफ दिँदै आवश्यक निर्णयबारे स्पष्ट पारेका छन्।"
+            "सम्बन्धित मन्त्रीले उठेका प्रश्नको जवाफ दिँदै आवश्यक निर्णयबारे स्पष्ट पारेका छन्। "
+            "सरकारले नीति तथा कार्यक्रम कार्यान्वयन गर्न बजेट विनियोजन र समयसीमा निर्धारण गर्ने जानकारी पनि दिएको छ।"
         )
         self.assertEqual(transcript_quality_issues(text, -0.25), [])
 
