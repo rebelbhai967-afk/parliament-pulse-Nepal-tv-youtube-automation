@@ -115,7 +115,7 @@ def transcript_quality_penalty(text, avg_logprob=None):
 def transcript_quality_issues(text, avg_logprob=None):
     """Fail closed on transcripts too weak to support editorial selection."""
     value = clean(text)
-    dev = len(re.findall(r"[\\u0900-\\u097F]", value))
+    dev = len(re.findall(r"[\u0900-\u097F]", value))
     latin = len(re.findall(r"[A-Za-z]", value))
     letters = dev + latin
     issues = []
