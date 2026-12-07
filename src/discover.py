@@ -34,15 +34,26 @@ LEGACY_SOURCES = [
 
 
 def digital_house(text):
+    """Classify an official meeting from its earliest explicit House label."""
     value = re.sub(r"\s+", " ", text or "")
-    if "समिति" in value or "committee" in value.lower() or "संयुक्त" in value:
+    lower = value.lower()
+    if "संयुक्त संसद" in value or "संयुक्त समिति" in value or "joint parliament" in lower:
         return ""
-    if "राष्ट्रिय सभा" in value or "National Assembly" in value:
-        return "National Assembly"
-    if "प्रतिनिधि सभा" in value or "House of Representatives" in value:
-        return "House of Representatives"
+    matches = []
+    for token, house in (
+        ("राष्ट्रिय सभा", "National Assembly"),
+        ("national assembly", "National Assembly"),
+        ("प्रतिनिधि सभा", "House of Representatives"),
+        ("house of representatives", "House of Representatives"),
+    ):
+        index = value.find(token) if token in value else lower.find(token)
+        if index >= 0:
+            matches.append((index, house))
+    if matches:
+        return min(matches, key=lambda item: item[0])[1]
+    if "समिति" in value or "committee" in lower:
+        return ""
     return ""
-
 
 def _inspect_digital_candidate(session, headers, candidate):
     full, title, parent_text = candidate
@@ -52,15 +63,20 @@ def _inspect_digital_candidate(session, headers, candidate):
     try:
         detail = session.get(full, headers=headers, timeout=(5, 12))
         detail.raise_for_status()
-        detail_soup = BeautifulSoup(detail.text, "html.parser")
+        raw_detail = detail.text
+        detail_soup = BeautifulSoup(raw_detail, "html.parser")
         for tag in detail_soup(["script", "style", "noscript", "svg"]):
             tag.decompose()
-        detail_text = re.sub(r"\\s+", " ", detail_soup.get_text(" ", strip=True))
+        detail_text = re.sub(r"\s+", " ", detail_soup.get_text(" ", strip=True))
         headings = " ".join(
             x.get_text(" ", strip=True)
             for x in detail_soup.find_all(["h1", "h2", "h3", "title"])
         )
-        house = digital_house(headings) or digital_house(detail_text[:1800])
+        house = (
+            digital_house(headings)
+            or digital_house(detail_text[:5000])
+            or digital_house(raw_detail[:20000])
+        )
         if not title or title == full:
             title = (headings[:220] or (
                 detail_soup.title.get_text(" ", strip=True) if detail_soup.title else title
@@ -92,12 +108,12 @@ def discover_digital(session, headers):
             continue
         seen.add(full)
         parent_text = link.parent.get_text(" ", strip=True) if link.parent else ""
-        title = re.sub(r"\\s+", " ", link.get_text(" ", strip=True) or parent_text).strip()
+        title = re.sub(r"\s+", " ", link.get_text(" ", strip=True) or parent_text).strip()
         candidates.append((full, title, parent_text))
 
     # The page lists recent meetings first. Bound detail-page inspection to
     # avoid a large serial crawl while still checking multiple pages per House.
-    candidates = candidates[:30]
+    candidates = candidates[:120]
     with ThreadPoolExecutor(max_workers=6) as pool:
         inspected = list(pool.map(
             lambda candidate: _inspect_digital_candidate(session, headers, candidate),
@@ -113,7 +129,7 @@ def discover_digital(session, headers):
         collections.append({
             "source_id": source_id,
             "house": house,
-            "title": re.sub(r"\\s+", " ", title or parent_text or house).strip()[:240],
+            "title": re.sub(r"\s+", " ", title or parent_text or house).strip()[:240],
             "url": full,
             "source_index": len(collections),
             "platform": "digital_parliament",
@@ -129,7 +145,7 @@ def discover_legacy(session, headers):
         last_error = None
         for attempt in range(1, 4):
             try:
-                response = session.get(source["url"], headers=headers, timeout=(10, 30), verify=False)
+                response = session.get(source["url"], headers=headers, timeout=(10, 30))
                 response.raise_for_status()
                 break
             except requests.RequestException as exc:
