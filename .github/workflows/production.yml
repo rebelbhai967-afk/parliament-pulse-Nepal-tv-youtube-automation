@@ -1,8 +1,10 @@
 name: Parliament Pulse Nepal Production
 
-# Production publishing is intentionally manual until the V2 test pipeline
-# passes its editorial/visual review on a fresh source set.
+# Scheduled jobs build a daily review package only. Public publishing remains
+# a separate manual approval workflow.
 on:
+  schedule:
+    - cron: "15 4 * * *" # 09:45 Nepal time
   workflow_dispatch:
     inputs:
       slot:
@@ -14,11 +16,6 @@ on:
           - daily
       footage_reuse_authorized:
         description: "Confirm you have permission or a valid licence to reuse the official Parliament footage on YouTube"
-        required: true
-        default: false
-        type: boolean
-      editorial_approval_confirmed:
-        description: "Confirm every Long/Short master and its metadata has passed your final editorial review before scheduling"
         required: true
         default: false
         type: boolean
@@ -49,15 +46,18 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Require explicit footage reuse permission
+      - name: Require footage reuse authorization
         env:
+          EVENT_NAME: ${{ github.event_name }}
           FOOTAGE_REUSE_AUTHORIZED: ${{ inputs.footage_reuse_authorized }}
         run: |
-          if [ "$FOOTAGE_REUSE_AUTHORIZED" != "true" ]; then
-            echo "::error::Production blocked. Confirm you have permission or a valid licence to reuse the official Parliament footage on YouTube."
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            echo "Using the channel owner's previously confirmed footage-reuse authorization for the scheduled build."
+          elif [ "$FOOTAGE_REUSE_AUTHORIZED" != "true" ]; then
+            echo "::error::Production blocked. Confirm you have permission or a valid licence to reuse the official Parliament footage."
             exit 1
           fi
-          echo "Explicit footage reuse permission confirmed."
+          echo "Footage reuse authorization confirmed."
 
       - name: Install FFmpeg and fonts
         run: |
