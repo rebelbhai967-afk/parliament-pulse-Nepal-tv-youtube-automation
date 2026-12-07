@@ -1,0 +1,27 @@
+import unittest
+
+from src.batch_analyze_v2 import transcript_quality_issues
+
+
+class TranscriptQualityGateTests(unittest.TestCase):
+    def test_accepts_sufficient_devanagari_transcript_with_good_confidence(self):
+        text = (
+            "सरकारले आगामी आर्थिक वर्षको बजेट र विकास योजनाबारे संसदमा जानकारी दिएको छ। "
+            "सांसदहरूले शिक्षा स्वास्थ्य रोजगारी तथा सार्वजनिक सेवाका विषयमा प्रश्न उठाएका छन्। "
+            "सम्बन्धित मन्त्रीले उठेका प्रश्नको जवाफ दिँदै आवश्यक निर्णयबारे स्पष्ट पारेका छन्।"
+        )
+        self.assertEqual(transcript_quality_issues(text, -0.25), [])
+
+    def test_rejects_low_whisper_confidence(self):
+        text = (
+            "सरकारले आगामी आर्थिक वर्षको बजेट र विकास योजनाबारे संसदमा जानकारी दिएको छ। "
+            "सांसदहरूले शिक्षा स्वास्थ्य रोजगारी तथा सार्वजनिक सेवाका विषयमा प्रश्न उठाएका छन्।"
+        )
+        self.assertIn("low_whisper_confidence", transcript_quality_issues(text, -1.2))
+
+    def test_rejects_short_or_empty_transcript(self):
+        self.assertIn("too_few_letters", transcript_quality_issues("नमस्कार", -0.1))
+
+
+if __name__ == "__main__":
+    unittest.main()
