@@ -2,6 +2,7 @@ import json
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
@@ -43,8 +44,40 @@ def digital_house(text):
     return ""
 
 
+def _inspect_digital_candidate(session, headers, candidate):
+    full, title, parent_text = candidate
+    house = digital_house(" ".join((title, parent_text)))
+    if house:
+        return full, title, parent_text, house
+    try:
+        detail = session.get(full, headers=headers, timeout=(5, 12))
+        detail.raise_for_status()
+        detail_soup = BeautifulSoup(detail.text, "html.parser")
+        for tag in detail_soup(["script", "style", "noscript", "svg"]):
+            tag.decompose()
+        detail_text = re.sub(r"\\s+", " ", detail_soup.get_text(" ", strip=True))
+        headings = " ".join(
+            x.get_text(" ", strip=True)
+            for x in detail_soup.find_all(["h1", "h2", "h3", "title"])
+        )
+        house = digital_house(headings) or digital_house(detail_text[:1800])
+        if not title or title == full:
+            title = (headings[:220] or (
+                detail_soup.title.get_text(" ", strip=True) if detail_soup.title else title
+            ))
+    except requests.RequestException as exc:
+        print(f"WARNING: Could not inspect official meeting page {full}: {exc}", file=sys.stderr)
+    return full, title, parent_text, house
+
+
 def discover_digital(session, headers):
-    """Discover official meeting pages, classifying from detail pages when cards omit House names."""
+    """Discover classifiable official Digital Parliament meeting pages.
+
+    Inspect a bounded set of recent pages concurrently: the public site can
+    rate-limit detail requests, and serially requesting every unknown link can
+    stall the entire source-discovery job. The legacy archives remain a
+    separate official source family and are merged by the caller.
+    """
     response = session.get(DIGITAL_URL, headers=headers, timeout=(10, 35))
     response.raise_for_status()
     soup = BeautifulSoup(response.text, "html.parser")
@@ -59,60 +92,38 @@ def discover_digital(session, headers):
             continue
         seen.add(full)
         parent_text = link.parent.get_text(" ", strip=True) if link.parent else ""
-        title = re.sub(r"\s+", " ", link.get_text(" ", strip=True) or parent_text).strip()
+        title = re.sub(r"\\s+", " ", link.get_text(" ", strip=True) or parent_text).strip()
         candidates.append((full, title, parent_text))
 
+    # The page lists recent meetings first. Bound detail-page inspection to
+    # avoid a large serial crawl while still checking multiple pages per House.
+    candidates = candidates[:30]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        inspected = list(pool.map(
+            lambda candidate: _inspect_digital_candidate(session, headers, candidate),
+            candidates,
+        ))
+
     collections = []
-    for full, title, parent_text in candidates:
-        # The archive cards often omit the House label; inspect the official meeting detail page.
-        house = digital_house(" ".join((title, parent_text)))
-        detail_text = ""
+    for full, title, parent_text, house in inspected:
         if not house:
-            try:
-                detail = session.get(full, headers=headers, timeout=(10, 25))
-                detail.raise_for_status()
-                detail_soup = BeautifulSoup(detail.text, "html.parser")
-                for tag in detail_soup(["script", "style", "noscript", "svg"]):
-                    tag.decompose()
-                detail_text = re.sub(r"\s+", " ", detail_soup.get_text(" ", strip=True))
-                # Prefer explicit meeting metadata/headings over generic page-wide text.
-                headings = " ".join(x.get_text(" ", strip=True) for x in detail_soup.find_all(["h1", "h2", "h3", "title"]))
-                house = digital_house(headings)
-                if not house:
-                    house = digital_house(detail_text[:1800])
-                if not title or title == full:
-                    title = headings[:220] or detail_soup.title.get_text(" ", strip=True) if detail_soup.title else title
-            except requests.RequestException as exc:
-                print(f"WARNING: Could not inspect official meeting page {full}: {exc}", file=sys.stderr)
-                continue
-        if not house:
-            # Never guess the House when the official page does not identify it.
+            print(f"WARNING: Skipping unclassified official meeting page: {full}", file=sys.stderr)
             continue
         source_id = "national_assembly" if house == "National Assembly" else "house_of_representatives"
         collections.append({
             "source_id": source_id,
             "house": house,
-            "title": re.sub(r"\s+", " ", title or parent_text or house).strip()[:240],
+            "title": re.sub(r"\\s+", " ", title or parent_text or house).strip()[:240],
             "url": full,
             "source_index": len(collections),
             "platform": "digital_parliament",
         })
-
-    found = {item["house"] for item in collections}
-    required = {"National Assembly", "House of Representatives"}
-    missing = sorted(required - found)
-    if missing:
-        raise RuntimeError(
-            "Official Digital Parliament archive did not expose both Houses after checking meeting detail pages. "
-            f"Missing: {', '.join(missing)}; found {len(collections)} classifiable meeting pages "
-            f"from {len(candidates)} archive links."
-        )
     return collections
 
 def discover_legacy(session, headers):
+    """Return successful legacy House archives without discarding partial results."""
     collections = []
     seen = set()
-    source_failures = []
     for source in LEGACY_SOURCES:
         response = None
         last_error = None
@@ -130,15 +141,22 @@ def discover_legacy(session, headers):
                 if attempt < 3:
                     time.sleep(attempt * 3)
         if response is None or not response.ok:
-            source_failures.append(f'{source["house"]} ({source["url"]}): {last_error}')
+            print(
+                f"WARNING: No legacy collection results for {source['house']}: {last_error or 'empty response'}",
+                file=sys.stderr,
+            )
             continue
         soup = BeautifulSoup(response.text, "html.parser")
+        source_count = 0
         for link in soup.find_all("a", href=True):
             href = link.get("href", "").strip()
             if not href:
                 continue
             full = urljoin(source["host"], href)
-            if source["collection_prefix"] not in full or full in seen:
+            parsed = urlparse(full)
+            if parsed.netloc.lower() != urlparse(source["host"]).netloc.lower():
+                continue
+            if source["collection_prefix"] not in parsed.path or full in seen:
                 continue
             seen.add(full)
             collections.append({
@@ -149,17 +167,10 @@ def discover_legacy(session, headers):
                 "source_index": len(collections),
                 "platform": "legacy_parliament",
             })
-    found = {item["house"] for item in collections}
-    required = {source["house"] for source in LEGACY_SOURCES}
-    missing = sorted(required - found)
-    if source_failures or missing:
-        details = "; ".join(source_failures) if source_failures else "No collection links found"
-        raise RuntimeError(
-            "Both official discovery routes failed. "
-            f"Missing Houses: {', '.join(missing)}. Legacy errors: {details}"
-        )
+            source_count += 1
+        if not source_count:
+            print(f"WARNING: Legacy archive returned no collection links for {source['house']}.", file=sys.stderr)
     return collections
-
 
 def discover(output_path):
     out = Path(output_path)
@@ -168,15 +179,34 @@ def discover(output_path):
     session = requests.Session()
     session.headers.update(headers)
 
+    # Discover both official source families. Legacy archives remain first
+    # preference, but Digital Parliament is also collected as a reserve for a
+    # House whose legacy collection pages exist yet expose unusable media.
+    collections = discover_legacy(session, headers)
+    existing_urls = {item["url"] for item in collections}
     try:
-        collections = discover_digital(session, headers)
-        platform = "digital_parliament"
-        print(f"Using official Digital Parliament archive: {len(collections)} meeting pages.")
-    except (requests.RequestException, RuntimeError) as exc:
-        print(f"WARNING: Digital Parliament discovery unavailable: {exc}", file=sys.stderr)
-        collections = discover_legacy(session, headers)
-        platform = "legacy_parliament"
-        print(f"Using legacy official archives: {len(collections)} collections.")
+        digital = discover_digital(session, headers)
+        for item in digital:
+            if item.get("url") in existing_urls:
+                continue
+            item["source_index"] = len(collections)
+            collections.append(item)
+            existing_urls.add(item["url"])
+    except requests.RequestException as exc:
+        print(f"WARNING: Digital Parliament fallback request failed: {exc}", file=sys.stderr)
+
+    required = {source["house"] for source in LEGACY_SOURCES}
+    found = {item["house"] for item in collections}
+    missing = sorted(required - found)
+    if missing:
+        raise RuntimeError(
+            "Official Parliament discovery could not find both Houses. "
+            f"Still missing: {', '.join(missing)}. "
+            "Check official archive availability and meeting-page House labels."
+        )
+    platforms = {item.get("platform") for item in collections}
+    platform = next(iter(platforms)) if len(platforms) == 1 else "mixed_official"
+    print(f"Using {platform} official sources: {len(collections)} collections.")
 
     result = {
         "sources": LEGACY_SOURCES,

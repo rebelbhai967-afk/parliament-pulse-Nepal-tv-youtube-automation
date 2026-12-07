@@ -1,0 +1,83 @@
+name: Daily Upload Schedule Dry Run
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/daily_upload_dry_run.yml"
+      - "src/upload_youtube_batch.py"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-schedule-without-youtube:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Build disposable fixture files
+        run: |
+          mkdir -p /tmp/masters /tmp/metadata
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          masters = Path("/tmp/masters")
+          metadata = Path("/tmp/metadata")
+          for kind, indexes in (("long", [1]), ("short", [1, 2])):
+              items = []
+              for index in indexes:
+                  (masters / f"{kind}_{index:02d}.mp4").write_bytes(b"dry-run-fixture")
+                  items.append({"index": index, "title": f"Fixture {kind} {index}", "description": "No publication", "tags": ["test"]})
+              (metadata / f"{kind}_metadata.json").write_text(json.dumps(items), encoding="utf-8")
+          PY
+
+      - name: Calculate next-day Nepal test schedule
+        id: dryrun_timing
+        run: |
+          set -e
+          target_date=$(TZ=Asia/Kathmandu date -d "tomorrow" +%Y-%m-%d)
+          long_utc=$(TZ=Asia/Kathmandu date -d "$target_date 20:00" -u +%Y-%m-%dT%H:%M:%SZ)
+          short_morning_utc=$(TZ=Asia/Kathmandu date -d "$target_date 07:00" -u +%Y-%m-%dT%H:%M:%SZ)
+          short_evening_utc=$(TZ=Asia/Kathmandu date -d "$target_date 18:00" -u +%Y-%m-%dT%H:%M:%SZ)
+          echo "long=$long_utc" >> "$GITHUB_OUTPUT"
+          echo "short_morning=$short_morning_utc" >> "$GITHUB_OUTPUT"
+          echo "short_evening=$short_evening_utc" >> "$GITHUB_OUTPUT"
+
+      - name: Validate one Long and two separate Short schedules
+        run: |
+          set -e
+          python src/upload_youtube_batch.py /tmp/masters /tmp/metadata --kind long --index 1 --privacy private --publish-at "${{ steps.dryrun_timing.outputs.long }}" --dry-run
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path("/tmp/masters/youtube_long_upload_report.json").read_text())
+          assert len(report)==1 and report[0]["index"]==1
+          assert report[0]["status"]=="dry_run_validated_not_uploaded"
+          assert report[0]["publish_at"]
+          PY
+          python src/upload_youtube_batch.py /tmp/masters /tmp/metadata --kind short --index 1 --privacy private --publish-at "${{ steps.dryrun_timing.outputs.short_morning }}" --dry-run
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path("/tmp/masters/youtube_short_upload_report.json").read_text())
+          assert len(report)==1 and report[0]["index"]==1
+          assert report[0]["status"]=="dry_run_validated_not_uploaded"
+          assert report[0]["publish_at"]
+          PY
+          python src/upload_youtube_batch.py /tmp/masters /tmp/metadata --kind short --index 2 --privacy private --publish-at "${{ steps.dryrun_timing.outputs.short_evening }}" --dry-run
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path("/tmp/masters/youtube_short_upload_report.json").read_text())
+          assert len(report)==1 and report[0]["index"]==2
+          assert report[0]["status"]=="dry_run_validated_not_uploaded"
+          assert report[0]["publish_at"]
+          print("PASS: one Long and two separate future Shorts schedules validated; no YouTube API call made.")
+          PY
