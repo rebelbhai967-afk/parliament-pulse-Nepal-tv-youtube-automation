@@ -88,7 +88,7 @@ def looks_hallucinated_nepali(text):
 
 def transcript_quality_penalty(text, avg_logprob=None):
     text = clean(text)
-    dev = len(re.findall(r"[\u0900-\u097F]", value))
+    dev = len(re.findall(r"[\u0900-\u097F]", text))
     latin = len(re.findall(r"[A-Za-z]", text))
     letters = dev + latin
     penalty = 0
