@@ -6,20 +6,15 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import requests
-import urllib3
 from bs4 import BeautifulSoup
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"}
 
 
 def session():
     s = requests.Session()
-    # User-authorized compatibility mode for official Parliament domains only.
-    # All collection and media URLs are separately checked against the official
-    # parliament.gov.np domain allowlist before they are used.
-    s.verify = False
+    # Keep Requests' default TLS certificate verification enabled.
+    # The official-host allowlist is not a reason to bypass TLS validation.
     s.headers.update(HEADERS)
     return s
 
