@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from src.download_multi import download, video_pages
+from src.download_multi import discover_collection_pages, download, video_pages
 
 
 class FakeResponse:
@@ -61,6 +61,17 @@ class FakePageResponse:
 
 
 class OfficialPageDiscoveryTests(unittest.TestCase):
+    def test_untrusted_archive_tls_error_skips_only_that_collection(self):
+        import requests
+        session = Mock()
+        session.get.side_effect = requests.exceptions.SSLError("certificate verify failed")
+        collection = {
+            "url": "https://na.parliament.gov.np/en/videos/National-Assembly-Nepal",
+            "title": "National Assembly official archive",
+            "house": "National Assembly",
+        }
+        self.assertEqual(discover_collection_pages(collection, session), [])
+        session.get.assert_called_once()
     def test_digital_page_youtube_link_is_not_a_video_fallback(self):
         session = Mock()
         session.get.return_value = FakePageResponse(
