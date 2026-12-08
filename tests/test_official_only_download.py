@@ -21,9 +21,9 @@ class FakeResponse:
 
 
 class OfficialOnlyDownloadTests(unittest.TestCase):
-    def test_session_disables_tls_verification_for_official_archive_compatibility(self):
+    def test_session_keeps_tls_certificate_verification_enabled(self):
         from src.download_multi import session
-        self.assertIs(session().verify, False)
+        self.assertIs(session().verify, True)
 
     def test_youtube_sources_are_rejected_before_network_access(self):
         session = Mock()
