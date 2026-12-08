@@ -7,10 +7,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import requests
-import urllib3
 from bs4 import BeautifulSoup
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 DIGITAL_URL = "https://digital.parliament.gov.np/baithak"
 LEGACY_SOURCES = [
@@ -207,11 +204,8 @@ def discover(output_path):
     out.parent.mkdir(parents=True, exist_ok=True)
     headers = {"User-Agent": "Mozilla/5.0 (compatible; ParliamentPulseNepal/1.0)"}
     session = requests.Session()
-    # User-authorized compatibility mode: the official Parliament hosts currently
-    # present an incomplete/untrusted chain to GitHub runners. Requests will
-    # accept any certificate in this mode; use only for the hard-coded official
-    # Parliament hosts below, never for third-party media sources.
-    session.verify = False
+    # Keep Requests' default TLS certificate verification enabled.
+    # Never bypass certificate validation for official or third-party hosts.
     session.headers.update(headers)
 
     # Discover both official source families. Legacy archives remain first
