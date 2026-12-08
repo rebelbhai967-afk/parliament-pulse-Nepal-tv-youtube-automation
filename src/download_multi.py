@@ -251,6 +251,15 @@ def video_pages(collection, s):
     return pages
 
 
+def discover_collection_pages(collection, s):
+    """Skip one inaccessible official archive without weakening TLS verification."""
+    try:
+        return video_pages(collection, s)
+    except requests.RequestException as exc:
+        print(f"Skipping unavailable official collection {collection.get('url', '')}: {exc}")
+        return []
+
+
 def source_from_page(page_url, s):
     response = s.get(page_url, timeout=30)
     response.raise_for_status()
@@ -382,7 +391,7 @@ def main(collections_json, output_dir, max_collections=16, max_videos=24):
     page_candidates = []
 
     for collection in selected:
-        pages = video_pages(collection, s)
+        pages = discover_collection_pages(collection, s)
         print(f"{collection['house']}: {len(pages)} videos in {collection['title']}")
         for page in pages:
             if page["page"] in seen_pages:
