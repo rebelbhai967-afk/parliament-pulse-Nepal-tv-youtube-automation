@@ -19,7 +19,7 @@ on:
 
 concurrency:
   group: parliament-pulse-v2-test-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   multi-story-build:
@@ -28,7 +28,7 @@ jobs:
     env:
       WHISPER_BEAM_SIZE: "1"
       WHISPER_TEMPERATURE: "0.0"
-      WHISPER_CPU_THREADS: "2"
+      WHISPER_CPU_THREADS: "4"
       # Use the faster Whisper large-v3-turbo checkpoint for CPU-based batch runs.
       # English translation remains independently quality-gated below.
       WHISPER_TRANSCRIPTION_MODEL: "large-v3-turbo"
@@ -45,8 +45,16 @@ jobs:
 
       - name: Install FFmpeg and fonts
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          if ! fc-match "Noto Sans Devanagari" | grep -qi "Noto"; then
+            sudo apt-get update
+            sudo apt-get install -y fonts-noto-core
+          fi
+          ffmpeg -version | head -n 1
+          fc-match "Noto Sans Devanagari"
 
       - name: Cache Python and Whisper assets
         uses: actions/cache@v6
@@ -127,9 +135,10 @@ jobs:
           PY
 
       - name: Transcribe all candidate videos
+        timeout-minutes: 240
         run: |
           mkdir -p data/transcripts
-          python src/batch_transcribe.py data/videos data/transcripts
+          python -u src/batch_transcribe.py data/videos data/transcripts
 
       - name: Clean transcripts
         run: |

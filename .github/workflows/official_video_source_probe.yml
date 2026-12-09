@@ -7,7 +7,7 @@ on:
         required: false
         default: "https://digital.parliament.gov.np/baithak-detail/c97caf0c-e128-4dee-a3fe-b1dd3609ee80"
   push:
-    branches: [main]
+    branches: [main, "fix/national-assembly-archive-discovery"]
     paths:
       - "automation_posting/probe_official_video_sources.py"
       - ".github/workflows/official_video_source_probe.yml"

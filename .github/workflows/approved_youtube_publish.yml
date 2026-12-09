@@ -13,6 +13,10 @@ on:
         description: "Type exactly: APPROVE PUBLICATION"
         required: true
         type: string
+      approved_content_ids:
+        description: "After reviewing the artifact, enter exactly: PPN-LONG-01,PPN-SHORT-01,PPN-SHORT-02"
+        required: true
+        type: string
 
 permissions:
   actions: read
@@ -36,6 +40,7 @@ jobs:
         env:
           BUILD_RUN_ID: ${{ inputs.build_run_id }}
           APPROVAL_PHRASE: ${{ inputs.approval_phrase }}
+          APPROVED_CONTENT_IDS: ${{ inputs.approved_content_ids }}
         run: |
           set -euo pipefail
           [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Build run ID must be numeric."; exit 1; }
@@ -45,6 +50,9 @@ jobs:
           [[ "$(jq -r .conclusion <<< "$run_json")" == "success" ]] || { echo "::error::Build run is not successful."; exit 1; }
           [[ "$(jq -r .workflowName <<< "$run_json")" == "Parliament Pulse Nepal Production" ]] || { echo "::error::Run is not the production build workflow."; exit 1; }
           [[ "$(jq -r .event <<< "$run_json")" == "workflow_dispatch" ]] || { echo "::error::Production build must be manually dispatched."; exit 1; }
+          expected="PPN-LONG-01,PPN-SHORT-01,PPN-SHORT-02"
+          normalized=$(printf '%s' "$APPROVED_CONTENT_IDS" | tr -d '[:space:]')
+          [[ "$normalized" == "$expected" ]] || { echo "::error::Explicit review approval must list exactly: $expected"; exit 1; }
           echo "build_sha=$(jq -r .headSha <<< "$run_json")" >> "$GITHUB_OUTPUT"
 
       - name: Checkout the exact reviewed build commit
@@ -72,17 +80,27 @@ jobs:
           test -n "$YOUTUBE_CLIENT_SECRET_JSON"
           test -n "$YOUTUBE_TOKEN_JSON"
           python - <<'PY'
-          import json
+          import json, os
           from pathlib import Path
           root=Path('reviewed-package')
           schedule=json.loads((root/'data/publication_schedule.json').read_text(encoding='utf-8'))
           queue=json.loads((root/'data/editorial_review_queue.json').read_text(encoding='utf-8'))
           if queue.get('manual_review_required_before_publication') is not True:
               raise SystemExit('Editorial review queue does not require manual review.')
+          required={'PPN-LONG-01','PPN-SHORT-01','PPN-SHORT-02'}
+          supplied={x.strip() for x in os.environ['APPROVED_CONTENT_IDS'].split(',') if x.strip()}
+          if supplied != required:
+              raise SystemExit(f'Approval IDs mismatch: expected {sorted(required)}')
+          queue_ids={x.get('content_id') for x in queue.get('items',[])}
+          missing=required-queue_ids
+          if missing:
+              raise SystemExit(f'Approved content IDs are not present in this build: {sorted(missing)}')
           if not all(schedule.get(k) for k in ('long_publish_at','short_morning_publish_at','short_evening_publish_at')):
               raise SystemExit('Publication schedule is incomplete.')
-          print('Reviewed package structure and schedule validated.')
+          print('Exact reviewed content IDs and schedule validated.')
           PY
+        env:
+          APPROVED_CONTENT_IDS: ${{ inputs.approved_content_ids }}
 
       - name: Setup Python
         uses: actions/setup-python@v7
