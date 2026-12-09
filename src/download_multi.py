@@ -336,7 +336,7 @@ def source_from_page(page_url, s):
     media_values.extend(match.group(0) for match in re.finditer(media_pattern, raw_text, flags=re.I))
     seen_media = set()
     for value in media_values:
-        media_url = urljoin(page_url, value.strip().rstrip("\\",;"))
+        media_url = urljoin(page_url, value.strip().strip(chr(34) + chr(39) + ',;'))
         if media_url in seen_media:
             continue
         seen_media.add(media_url)
