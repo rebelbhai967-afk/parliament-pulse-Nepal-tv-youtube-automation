@@ -1,0 +1,37 @@
+name: Original Content Review Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "feat/original-content-automation"]
+    paths:
+      - "data/original_story.json"
+      - "automation_posting/render_original_explainer.py"
+      - ".github/workflows/original-content.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  render-original-content:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install rendering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+          python -m pip install --upgrade pip pillow
+      - name: Validate and render original graphics
+        run: python automation_posting/render_original_explainer.py data/original_story.json output/original-content
+      - name: Upload review package (never publishes)
+        uses: actions/upload-artifact@v4
+        with:
+          name: original-content-review-${{ github.run_id }}
+          path: output/original-content/
+          if-no-files-found: error
+          retention-days: 7
