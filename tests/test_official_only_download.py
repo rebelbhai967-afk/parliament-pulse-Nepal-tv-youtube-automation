@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 
-from src.download_multi import discover_collection_pages, download, video_pages
+from src.download_multi import discover_collection_pages, download, source_from_page, video_pages
 
 
 class FakeResponse:
@@ -82,6 +82,43 @@ class OfficialPageDiscoveryTests(unittest.TestCase):
             "title": "Official meeting",
         }
         self.assertEqual(video_pages(collection, session), [])
+
+    def test_digital_page_without_direct_mp4_is_kept_for_player_inspection(self):
+        session = Mock()
+        session.get.return_value = FakePageResponse(
+            '<html><h1>National Assembly meeting</h1>'
+            '<iframe src="https://player.example.com/embed/123"></iframe></html>'
+        )
+        collection = {
+            "url": "https://digital.parliament.gov.np/baithak-detail/test",
+            "title": "Official meeting",
+        }
+        pages = video_pages(collection, session)
+        self.assertEqual(len(pages), 1)
+        self.assertEqual(pages[0]["page"], collection["url"])
+        self.assertNotIn("source", pages[0])
+
+    def test_source_parser_extracts_official_video_element_url(self):
+        session = Mock()
+        session.get.return_value = FakePageResponse(
+            '<html><h1>National Assembly meeting</h1>'
+            '<video><source src="/media/session.mp4" type="video/mp4"></video></html>'
+        )
+        source, title, _speaker = source_from_page(
+            "https://digital.parliament.gov.np/baithak-detail/test", session
+        )
+        self.assertEqual(source, "https://digital.parliament.gov.np/media/session.mp4")
+        self.assertEqual(title, "National Assembly meeting")
+
+    def test_source_parser_rejects_third_party_player_media(self):
+        session = Mock()
+        session.get.return_value = FakePageResponse(
+            '<html><video src="https://cdn.example.com/session.mp4"></video></html>'
+        )
+        source, _title, _speaker = source_from_page(
+            "https://digital.parliament.gov.np/baithak-detail/test", session
+        )
+        self.assertIsNone(source)
 
     def test_digital_page_returns_only_official_mp4_assets(self):
         session = Mock()
