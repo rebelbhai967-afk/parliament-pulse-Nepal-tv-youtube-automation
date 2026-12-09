@@ -81,7 +81,10 @@ class OfficialPageDiscoveryTests(unittest.TestCase):
             "url": "https://digital.parliament.gov.np/baithak-detail/test",
             "title": "Official meeting",
         }
-        self.assertEqual(video_pages(collection, session), [])
+        pages = video_pages(collection, session)
+        self.assertEqual(len(pages), 1)
+        self.assertEqual(pages[0]["page"], collection["url"])
+        self.assertNotIn("youtube.com", str(pages))
 
     def test_digital_page_without_direct_mp4_is_kept_for_player_inspection(self):
         session = Mock()
