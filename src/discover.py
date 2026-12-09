@@ -54,9 +54,9 @@ def digital_house(text):
 
 def _inspect_digital_candidate(session, headers, candidate):
     full, title, parent_text = candidate
-    house = digital_house(" ".join((title, parent_text)))
-    if house:
-        return full, title, parent_text, house
+    # Parent containers can include unrelated navigation labels for both
+    # Houses. Verify the actual meeting detail page before assigning a House.
+    house = ""
     try:
         detail = session.get(full, headers=headers, timeout=(5, 12))
         detail.raise_for_status()
@@ -80,6 +80,9 @@ def _inspect_digital_candidate(session, headers, candidate):
             ))
     except requests.RequestException as exc:
         print(f"WARNING: Could not inspect official meeting page {full}: {exc}", file=sys.stderr)
+        # Only the link title is a safe fallback; parent text may contain
+        # unrelated navigation labels from the other House.
+        house = digital_house(title)
     return full, title, parent_text, house
 
 
