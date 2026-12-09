@@ -40,6 +40,22 @@ class FakeSession:
 
 
 class DiscoverFallbackTests(unittest.TestCase):
+    def test_digital_meeting_house_comes_from_detail_not_parent_navigation(self):
+        class DetailSession:
+            def get(self, url, **kwargs):
+                return FakeResponse(
+                    "<html><head><title>कृषि समिति बैठक</title></head>"
+                    "<body><h1>कृषि तथा प्राकृतिक स्रोत समिति</h1>"
+                    "<h2>प्रतिनिधि सभा समिति</h2></body></html>"
+                )
+        candidate = (
+            "https://digital.parliament.gov.np/baithak-detail/example",
+            "कृषि तथा प्राकृतिक स्रोत समिति",
+            "राष्ट्रिय सभा राष्ट्रिय सभा बैठक नेभिगेसन",
+        )
+        result = discover._inspect_digital_candidate(candidate, {}, DetailSession())
+        self.assertEqual(result[3], "House of Representatives")
+
     def test_digital_house_classifies_explicit_house_affiliated_committees(self):
         self.assertEqual(discover.digital_house("प्रतिनिधि सभा समिति"), "House of Representatives")
         self.assertEqual(discover.digital_house("राष्ट्रिय सभा समिति"), "National Assembly")
