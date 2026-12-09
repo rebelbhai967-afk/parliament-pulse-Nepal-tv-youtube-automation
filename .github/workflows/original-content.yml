@@ -31,6 +31,7 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import os
           from pathlib import Path
           story=json.loads(Path("data/original_story.json").read_text(encoding="utf-8"))
           title=str(story.get("title","")).strip()
@@ -50,7 +51,7 @@ jobs:
                   "No media generated. Replace data/original_story.json placeholders with at least three distinct, verified factual points and HTTPS source URLs. This is a safety hold, not a successful content publication.\n",
                   encoding="utf-8")
               print("Story template detected; rendering safely skipped.")
-          with open("$GITHUB_OUTPUT","a",encoding="utf-8") as f:
+          with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
               f.write("ready="+("true" if ready else "false")+"\n")
           PY
       - name: Render original graphics (16:9 Long + 9:16 Short)
