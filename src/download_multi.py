@@ -211,9 +211,15 @@ def video_pages(collection, s):
             print(f"Found {len(media_pages)} official-hosted MP4 assets in {collection['url']}")
             return media_pages
 
-        # No direct official media means no downloadable source. YouTube is never used.
-
-        return pages
+        # A detail page may expose its player URL only in video/source/iframe
+        # attributes or serialized hydration data. Keep the official page as a
+        # candidate so source_from_page can inspect those structures. Never
+        # fall back to YouTube or an unverified third-party host.
+        return [{
+            "page": collection["url"],
+            "speaker": "",
+            "link_label": "Official Digital Parliament meeting detail",
+        }]
 
     for link in soup.find_all("a", href=True):
         href = link.get("href", "").strip()
@@ -315,22 +321,35 @@ def source_from_page(page_url, s):
             speaker_hint = candidate
             break
 
+    # React/Next-style pages may serialize the player URL into hydration JSON
+    # rather than rendering a <video> element in the initial HTML. Inspect both
+    # media attributes and serialized page text, but accept only HTTPS URLs on
+    # official parliament.gov.np hosts.
+    media_values = []
     for tag in soup.find_all(["video", "source", "iframe"]):
-        for attr in ["src", "data-src", "data-video"]:
+        for attr in ["src", "data-src", "data-video", "data-hls", "data-stream"]:
             value = clean(tag.get(attr))
-            if not value:
-                continue
-            media_url = urljoin(page_url, value)
-            parsed_media = urlparse(media_url)
-            media_host = (parsed_media.hostname or "").lower()
-            if parsed_media.scheme != "https" or not (
-                media_host == "parliament.gov.np" or media_host.endswith(".parliament.gov.np")
-            ):
-                continue
-            if any(token in media_host for token in ("youtube.com", "youtu.be")):
-                continue
-            if any(ext in parsed_media.path.lower() for ext in (".mp4", ".m3u8")):
-                return media_url, title, speaker_hint
+            if value:
+                media_values.append(value)
+    raw_text = html_unescape(response.text).replace("\\\\/", "/").replace("\\/", "/")
+    media_pattern = r"""(?:https?:)?//[^"'\\s<>\\\\]+?\\.(?:mp4|m3u8)(?:\\?[^"'\\s<>\\\\]*)?|(?:/|\\./)[^"'\\s<>\\\\]+?\\.(?:mp4|m3u8)(?:\\?[^"'\\s<>\\\\]*)?"""
+    media_values.extend(match.group(0) for match in re.finditer(media_pattern, raw_text, flags=re.I))
+    seen_media = set()
+    for value in media_values:
+        media_url = urljoin(page_url, value.strip().rstrip("\\",;"))
+        if media_url in seen_media:
+            continue
+        seen_media.add(media_url)
+        parsed_media = urlparse(media_url)
+        media_host = (parsed_media.hostname or "").lower()
+        if parsed_media.scheme != "https" or not (
+            media_host == "parliament.gov.np" or media_host.endswith(".parliament.gov.np")
+        ):
+            continue
+        if any(token in media_host for token in ("youtube.com", "youtu.be")):
+            continue
+        if any(ext in parsed_media.path.lower() for ext in (".mp4", ".m3u8")):
+            return media_url, title, speaker_hint
     return None, title, speaker_hint
 
 
