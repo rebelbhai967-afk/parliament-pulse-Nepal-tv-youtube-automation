@@ -89,8 +89,8 @@ def main(story_path, output_dir):
         image_paths.append(p)
     # Original motion-graphics cards only: no downloaded parliamentary footage,
     # third-party clips, music, or subtitle overlays are used.
-    render(image_paths, out / "original_explainer_long.mp4", 18)
-    render(image_paths, out / "original_explainer_short.mp4", max(4, 45 // len(image_paths)))
+    render(image_paths, out / "original_explainer_long.mp4", 40)
+    render(image_paths, out / "original_explainer_short_preview_16x9.mp4", 9)
     (out / "source_manifest.json").write_text(
         json.dumps({"title": title, "sources": sources, "content_type": "original_graphics"}, ensure_ascii=False, indent=2),
         encoding="utf-8"
