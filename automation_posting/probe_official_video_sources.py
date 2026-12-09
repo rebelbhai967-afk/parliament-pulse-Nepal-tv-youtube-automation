@@ -34,6 +34,31 @@ def main():
         source = raw.decode(charset, errors="replace")
     parser = PageParser()
     parser.feed(source)
+    # Inspect only JavaScript bundles explicitly referenced by this official page.
+    # Never execute scripts and never fetch third-party hosts.
+    page_scripts = []
+    class ScriptParser(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag.lower() == "script":
+                src = dict(attrs).get("src")
+                if src:
+                    page_scripts.append(urljoin(page_url, html.unescape(src)))
+    script_parser = ScriptParser()
+    script_parser.feed(source)
+    bundle_sources = []
+    for script_url in page_scripts[:30]:
+        parsed_script = urlparse(script_url)
+        if parsed_script.scheme != "https" or parsed_script.hostname != "digital.parliament.gov.np":
+            continue
+        try:
+            script_request = urllib.request.Request(script_url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(script_request, timeout=12) as script_response:
+                if urlparse(script_response.geturl()).hostname != "digital.parliament.gov.np":
+                    continue
+                bundle = script_response.read(4_000_000).decode("utf-8", errors="replace")
+            bundle_sources.append((script_url, bundle))
+        except Exception as exc:
+            print(f"Skipping unreadable official JS bundle {parsed_script.path}: {type(exc).__name__}")
     found = set()
     keywords = ("youtube.com", "youtu.be", ".mp4", ".m3u8", ".mpd", "video", "stream", "media", "/api/")
     for tag, attr, value in parser.items:
@@ -51,6 +76,7 @@ def main():
         "Official Parliament video-source probe",
         f"Page host: {parsed_page.netloc}",
         f"HTTP page bytes read: {len(raw)}",
+        f"Official JavaScript bundles inspected: {len(bundle_sources)}",
         "",
         "Candidate public URLs (query strings redacted):",
     ]
