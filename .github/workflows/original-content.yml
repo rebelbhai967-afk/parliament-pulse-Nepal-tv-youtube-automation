@@ -26,7 +26,35 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-noto-core
           python -m pip install --upgrade pip pillow
-      - name: Validate and render original graphics
+      - name: Check whether a verified story brief is ready
+        id: brief
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          story=json.loads(Path("data/original_story.json").read_text(encoding="utf-8"))
+          title=str(story.get("title","")).strip()
+          facts=story.get("key_points",[])
+          sources=story.get("sources",[])
+          text=" ".join([title]+[str(x) for x in facts])
+          placeholders=("यहाँ ","placeholder","write here","example fact")
+          ready=bool(title and len(facts)>=3 and sources and all(str(x).startswith("https://") for x in sources)
+                     and not any(p.lower() in text.lower() for p in placeholders)
+                     and len(set(str(x).strip() for x in facts))==len(facts)
+                     and all(len(str(x).strip())>=25 for x in facts))
+          Path("output/original-content").mkdir(parents=True,exist_ok=True)
+          if ready:
+              print("Verified-brief structure is ready for rendering.")
+          else:
+              Path("output/original-content/WAITING_FOR_VERIFIED_STORY.txt").write_text(
+                  "No media generated. Replace data/original_story.json placeholders with at least three distinct, verified factual points and HTTPS source URLs. This is a safety hold, not a successful content publication.\\n",
+                  encoding="utf-8")
+              print("Story template detected; rendering safely skipped.")
+          with open("$GITHUB_OUTPUT","a",encoding="utf-8") as f:
+              f.write("ready="+("true" if ready else "false")+"\\n")
+          PY
+      - name: Render original graphics (16:9 Long + 9:16 Short)
+        if: steps.brief.outputs.ready == 'true'
         run: python automation_posting/render_original_explainer.py data/original_story.json output/original-content
       - name: Upload review package (never publishes)
         uses: actions/upload-artifact@v4
