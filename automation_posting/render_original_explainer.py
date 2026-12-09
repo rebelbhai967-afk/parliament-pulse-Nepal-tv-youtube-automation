@@ -47,7 +47,7 @@ def make_card(path, heading, body, index, total, source_label, size):
     d.text((margin+35, margin+45), "PARLIAMENT PULSE NEPAL", font=font(max(24, int(width*0.027)), True), fill=ACCENT)
     heading_size = int(width * (0.052 if width > height else 0.065))
     body_size = int(width * (0.036 if width > height else 0.046))
-    d.multiline_text((margin+45, int(height*0.25)), "\\n".join(wrap(d, heading, font(heading_size, True), width-2*margin-90)), font=font(heading_size, True), fill=WHITE, spacing=18)
+    d.multiline_text((margin+45, int(height*0.25)), "\n".join(wrap(d, heading, font(heading_size, True), width-2*margin-90)), font=font(heading_size, True), fill=WHITE, spacing=18)
     y = int(height*0.40)
     for line in wrap(d, body, font(body_size), width-2*margin-90):
         d.text((margin+45, y), line, font=font(body_size), fill=WHITE)
@@ -64,9 +64,9 @@ def render(images, output, seconds_each):
     listing = output.with_suffix(".concat.txt")
     with listing.open("w", encoding="utf-8") as f:
         for image in images:
-            f.write(f"file '{image.resolve()}'\\n")
-            f.write(f"duration {seconds_each}\\n")
-        f.write(f"file '{images[-1].resolve()}'\\n")
+            f.write(f"file '{image.resolve()}'\n")
+            f.write(f"duration {seconds_each}\n")
+        f.write(f"file '{images[-1].resolve()}'\n")
     subprocess.run([
         "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
         "-vf", "format=yuv420p", "-r", "30", "-c:v", "libx264",
@@ -109,7 +109,7 @@ def main(story_path, output_dir):
     thumbnail.save(out / "thumbnail_16x9.jpg", quality=92)
     metadata = {
         "title": title[:100],
-        "description": "मौलिक व्याख्या। तथ्य तथा थप विवरणका लागि स्रोतहरू हेर्नुहोस्।\\n\\n" + "\\n".join(sources),
+        "description": "मौलिक व्याख्या। तथ्य तथा थप विवरणका लागि स्रोतहरू हेर्नुहोस्।\n\n" + "\n".join(sources),
         "tags": ["Nepal", "Parliament", "Nepal News", "संसद", "नेपाल"],
         "hashtags": ["#Nepal", "#Parliament", "#NepalNews"],
         "sources": sources
