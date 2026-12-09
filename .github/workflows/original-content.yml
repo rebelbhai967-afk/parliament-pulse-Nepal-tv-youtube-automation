@@ -47,11 +47,11 @@ jobs:
               print("Verified-brief structure is ready for rendering.")
           else:
               Path("output/original-content/WAITING_FOR_VERIFIED_STORY.txt").write_text(
-                  "No media generated. Replace data/original_story.json placeholders with at least three distinct, verified factual points and HTTPS source URLs. This is a safety hold, not a successful content publication.\\n",
+                  "No media generated. Replace data/original_story.json placeholders with at least three distinct, verified factual points and HTTPS source URLs. This is a safety hold, not a successful content publication.\n",
                   encoding="utf-8")
               print("Story template detected; rendering safely skipped.")
           with open("$GITHUB_OUTPUT","a",encoding="utf-8") as f:
-              f.write("ready="+("true" if ready else "false")+"\\n")
+              f.write("ready="+("true" if ready else "false")+"\n")
           PY
       - name: Render original graphics (16:9 Long + 9:16 Short)
         if: steps.brief.outputs.ready == 'true'
