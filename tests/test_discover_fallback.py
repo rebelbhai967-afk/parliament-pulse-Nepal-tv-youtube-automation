@@ -36,6 +36,10 @@ class FakeSession:
                 '<div>House of Representatives '
                 '<a href="/baithak-detail/hr-session">Official meeting</a></div>'
             )
+        if url == "https://digital.parliament.gov.np/baithak-detail/hr-session":
+            return FakeResponse(
+                "<html><body><h1>प्रतिनिधि सभा बैठक</h1></body></html>"
+            )
         raise AssertionError(f"Unexpected URL requested: {url}")
 
 
@@ -53,7 +57,7 @@ class DiscoverFallbackTests(unittest.TestCase):
             "कृषि तथा प्राकृतिक स्रोत समिति",
             "राष्ट्रिय सभा राष्ट्रिय सभा बैठक नेभिगेसन",
         )
-        result = discover._inspect_digital_candidate(candidate, {}, DetailSession())
+        result = discover._inspect_digital_candidate(DetailSession(), {}, candidate)
         self.assertEqual(result[3], "House of Representatives")
 
     def test_digital_house_classifies_explicit_house_affiliated_committees(self):
