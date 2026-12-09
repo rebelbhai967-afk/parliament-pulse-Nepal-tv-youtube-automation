@@ -1,11 +1,20 @@
 # Original-content mode
 
-This branch adds a copyright-safer production path that creates original motion-graphics explainers from a fact-checked story brief and cited HTTPS sources. It does **not** download or reuse Parliament video/audio, third-party clips, or music.
+This branch adds a copyright-safer graphics production path. It does **not** download or reuse Parliament video/audio, third-party clips, or music.
 
-## Build
-Edit `data/original_story.json` with a title, at least three verified key points, and source URLs. Run the **Original Content Review Build** GitHub Actions workflow. It creates a 16:9 long-form graphics master, a 16:9 short preview (not a publishable vertical Short), plus a source manifest. The workflow only uploads a review artifact and never posts publicly.
+## Build outputs
+Edit `data/original_story.json` with a factual title, at least three distinct verified key points (each at least 25 characters), and HTTPS source URLs. Placeholder text is rejected. Run the **Original Content Review Build** GitHub Actions workflow.
 
-## Important limitations
-- Story research/fact-checking is not automated by this initial renderer; every point must be checked against the cited source.
-- Voice narration, platform-specific vertical composition, thumbnail/metadata generation, and YouTube/Facebook/Instagram/TikTok posting adapters are not implemented in this mode yet.
-- Public publishing remains disabled pending human review and platform authorization.
+The renderer creates:
+- `original_explainer_long_16x9.mp4`: 16:9 graphics-only long master (40 seconds per card).
+- `original_explainer_short_9x16.mp4`: vertical 9:16 graphics-only short (9 seconds per card).
+- `thumbnail_16x9.jpg`: initial title-card thumbnail.
+- `publication_metadata.json`: draft title, description, tags, hashtags and source links.
+- `source_manifest.json`: source URLs and an explicit fact-check status field.
+
+## Automation boundaries
+- The story brief is still supplied by an editor. Source URLs are required, but the renderer does not independently verify that every claim is supported by those sources.
+- Voice narration, automated research/fact-checking, platform-specific publishing adapters, OAuth setup, upload verification, retries and analytics are not implemented in this mode.
+- The workflow only uploads a review artifact. It never publishes or schedules public posts.
+- A successful render is a technical build result, not editorial approval or evidence that the claims are true.
+- Do not set footage reuse authorization unless valid written permission or a licence has actually been obtained.
