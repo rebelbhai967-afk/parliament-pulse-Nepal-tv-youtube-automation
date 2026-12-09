@@ -2,6 +2,8 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlparse
+
 from PIL import Image, ImageDraw, ImageFont
 
 LONG_W, LONG_H = 1920, 1080
@@ -13,14 +15,26 @@ ACCENT = (36, 170, 140)
 
 
 def font(size, bold=False):
+    # Resolve an installed Devanagari-capable font instead of silently falling
+    # back to DejaVu Sans (which does not contain the required Nepali glyphs).
+    style = "Bold" if bold else "Regular"
+    try:
+        match = subprocess.run(
+            ["fc-match", "-f", "%{file}", f"Noto Sans Devanagari:style={style}"],
+            check=True, capture_output=True, text=True
+        ).stdout.strip()
+        if match and Path(match).is_file():
+            return ImageFont.truetype(match, size)
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        pass
     candidates = [
-        "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        f"/usr/share/fonts/truetype/noto/NotoSansDevanagari-{style}.ttf",
+        f"/usr/share/fonts/opentype/noto/NotoSansDevanagari-{style}.ttf",
     ]
     for name in candidates:
-        if Path(name).exists():
+        if Path(name).is_file():
             return ImageFont.truetype(name, size)
-    return ImageFont.load_default()
+    raise RuntimeError("Noto Sans Devanagari is required; install fonts-noto-core and fontconfig.")
 
 
 def wrap(draw, text, fnt, width):
@@ -32,10 +46,36 @@ def wrap(draw, text, fnt, width):
         else:
             if line:
                 lines.append(line)
-            line = word
+            # Split exceptionally long tokens (such as URLs) by character.
+            if draw.textbbox((0, 0), word, font=fnt)[2] > width:
+                chunk = ""
+                for char in word:
+                    test = chunk + char
+                    if chunk and draw.textbbox((0, 0), test, font=fnt)[2] > width:
+                        lines.append(chunk)
+                        chunk = char
+                    else:
+                        chunk = test
+                line = chunk
+            else:
+                line = word
     if line:
         lines.append(line)
     return lines
+
+
+def fit_text(draw, text, start_size, min_size, width, max_height, bold=False, spacing=12):
+    size = start_size
+    while size >= min_size:
+        fnt = font(size, bold)
+        lines = wrap(draw, text, fnt, width)
+        bbox = draw.multiline_textbbox((0, 0), "\n".join(lines), font=fnt, spacing=spacing)
+        if bbox[3] - bbox[1] <= max_height:
+            return fnt, lines, bbox
+        size -= 4
+    fnt = font(min_size, bold)
+    lines = wrap(draw, text, fnt, width)
+    return fnt, lines, draw.multiline_textbbox((0, 0), "\n".join(lines), font=fnt, spacing=spacing)
 
 
 def make_card(path, heading, body, index, total, source_label, size):
@@ -44,18 +84,42 @@ def make_card(path, heading, body, index, total, source_label, size):
     d = ImageDraw.Draw(im)
     margin = int(width * 0.065)
     d.rounded_rectangle((margin, margin, width-margin, height-margin), radius=32, outline=ACCENT, width=5)
-    d.text((margin+35, margin+45), "PARLIAMENT PULSE NEPAL", font=font(max(24, int(width*0.027)), True), fill=ACCENT)
-    heading_size = int(width * (0.052 if width > height else 0.065))
-    body_size = int(width * (0.036 if width > height else 0.046))
-    d.multiline_text((margin+45, int(height*0.25)), "\n".join(wrap(d, heading, font(heading_size, True), width-2*margin-90)), font=font(heading_size, True), fill=WHITE, spacing=18)
-    y = int(height*0.40)
-    for line in wrap(d, body, font(body_size), width-2*margin-90):
-        d.text((margin+45, y), line, font=font(body_size), fill=WHITE)
-        y += int(body_size*1.65)
-    footer_y = height - margin - int(height*0.12)
-    for line in wrap(d, source_label[:220], font(max(17, int(width*0.017))), width-2*margin-90)[:3]:
-        d.text((margin+45, footer_y), line, font=font(max(17, int(width*0.017))), fill=MUTED)
-        footer_y += 28
+
+    brand_font = font(max(24, int(width * 0.027)), True)
+    d.text((margin+35, margin+45), "PARLIAMENT PULSE NEPAL", font=brand_font, fill=ACCENT)
+
+    x = margin + 45
+    text_width = width - 2 * margin - 90
+    heading_y = int(height * (0.22 if width > height else 0.20))
+    footer_y = height - margin - int(height * 0.12)
+    footer_font = font(max(17, int(width * 0.017)))
+    footer_lines = wrap(d, source_label, footer_font, text_width)[:2]
+    footer_height = max(1, len(footer_lines)) * 30
+    body_bottom = footer_y - footer_height - 45
+
+    heading_max_height = int(height * (0.23 if width > height else 0.19))
+    heading_font, heading_lines, heading_bbox = fit_text(
+        d, heading, int(width * (0.050 if width > height else 0.063)),
+        int(width * (0.034 if width > height else 0.043)),
+        text_width, heading_max_height, bold=True, spacing=12
+    )
+    heading_text = "\n".join(heading_lines)
+    d.multiline_text((x, heading_y), heading_text, font=heading_font, fill=WHITE, spacing=12)
+    heading_bottom = heading_y + heading_bbox[3] - heading_bbox[1]
+
+    body_y = max(int(height * (0.44 if width > height else 0.42)), heading_bottom + 48)
+    body_max_height = max(80, body_bottom - body_y)
+    body_font, body_lines, _ = fit_text(
+        d, body, int(width * (0.034 if width > height else 0.044)),
+        int(width * (0.024 if width > height else 0.030)),
+        text_width, body_max_height, bold=False, spacing=10
+    )
+    d.multiline_text((x, body_y), "\n".join(body_lines), font=body_font, fill=WHITE, spacing=10)
+
+    y = footer_y
+    for line in footer_lines:
+        d.text((x, y), line, font=footer_font, fill=MUTED)
+        y += 30
     d.text((width-margin-130, height-margin-65), f"{index}/{total}", font=font(25, True), fill=ACCENT)
     im.save(path, quality=94)
 
@@ -89,12 +153,15 @@ def main(story_path, output_dir):
         raise SystemExit("Placeholder story detected. Replace it with verified factual content before rendering.")
     if len(set(str(x).strip() for x in facts)) != len(facts) or any(len(str(x).strip()) < 25 for x in facts):
         raise SystemExit("Each key point must be a distinct, meaningful statement of at least 25 characters.")
+
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     cards = [(title, "सार्वजनिक स्रोतमा आधारित मौलिक व्याख्या। स्रोत र मिति जाँचेर मात्र सार्वजनिक गर्नुहोस्।")]
     cards += [(f"मुख्य तथ्य {i}", str(point)) for i, point in enumerate(facts, 1)]
     cards += [("अब के हेर्ने?", "सम्बन्धित आधिकारिक स्रोतमा नयाँ सूचना र निर्णय जाँच्नुहोस्।")]
-    source_label = "स्रोत: " + " | ".join(sources)
+    # Keep the complete source URL in metadata; show a readable domain on cards.
+    source_domains = [urlparse(str(url)).netloc or str(url) for url in sources]
+    source_label = "स्रोत: " + " | ".join(source_domains)
     long_images, vertical_images = [], []
     for i, (heading, body) in enumerate(cards, 1):
         wide = out / f"long_card_{i:02d}.jpg"
@@ -105,8 +172,7 @@ def main(story_path, output_dir):
         vertical_images.append(tall)
     render(long_images, out / "original_explainer_long_16x9.mp4", 40)
     render(vertical_images, out / "original_explainer_short_9x16.mp4", 9)
-    thumbnail = Image.open(long_images[0]).convert("RGB")
-    thumbnail.save(out / "thumbnail_16x9.jpg", quality=92)
+    Image.open(long_images[0]).convert("RGB").save(out / "thumbnail_16x9.jpg", quality=92)
     metadata = {
         "title": title[:100],
         "description": "मौलिक व्याख्या। तथ्य तथा थप विवरणका लागि स्रोतहरू हेर्नुहोस्।\n\n" + "\n".join(sources),
