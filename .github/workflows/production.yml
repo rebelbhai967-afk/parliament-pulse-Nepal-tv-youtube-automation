@@ -48,13 +48,14 @@ jobs:
 
       - name: Require footage reuse authorization
         env:
-          EVENT_NAME: ${{ github.event_name }}
           FOOTAGE_REUSE_AUTHORIZED: ${{ inputs.footage_reuse_authorized }}
+          STORED_FOOTAGE_REUSE_AUTHORIZATION: ${{ secrets.FOOTAGE_REUSE_AUTHORIZED }}
         run: |
-          if [ "$EVENT_NAME" = "schedule" ]; then
-            echo "Using the channel owner's previously confirmed footage-reuse authorization for the scheduled build."
-          elif [ "$FOOTAGE_REUSE_AUTHORIZED" != "true" ]; then
-            echo "::error::Production blocked. Confirm you have permission or a valid licence to reuse the official Parliament footage."
+          # A scheduled run must never assume that permission was granted.
+          # Store the literal value "true" as the FOOTAGE_REUSE_AUTHORIZED
+          # repository secret only after the channel owner has valid reuse rights.
+          if [ "$FOOTAGE_REUSE_AUTHORIZED" != "true" ] && [ "$STORED_FOOTAGE_REUSE_AUTHORIZATION" != "true" ]; then
+            echo "::error::Production blocked. Confirm a valid licence or written permission first. For scheduled builds, set the FOOTAGE_REUSE_AUTHORIZED repository secret to true only after permission is obtained."
             exit 1
           fi
           echo "Footage reuse authorization confirmed."
