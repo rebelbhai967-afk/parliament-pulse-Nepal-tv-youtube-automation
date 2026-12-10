@@ -9,6 +9,7 @@ on:
     paths:
       - "data/original_story.json"
       - "automation_posting/render_original_explainer.py"
+      - "automation_posting/research_official_committees.py"
       - ".github/workflows/original-content.yml"
 
 permissions:
@@ -28,6 +29,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-noto-core fontconfig
           python -m pip install --upgrade pip pillow
+      - name: Refresh official Parliament committee snapshot (read-only)
+        run: python automation_posting/research_official_committees.py
       - name: Check whether a verified story brief is ready
         id: brief
         run: |
@@ -72,6 +75,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: original-content-review-${{ github.run_id }}
-          path: output/original-content/
+          path: |
+            output/original-content/
+            output/research/
           if-no-files-found: error
           retention-days: 7
