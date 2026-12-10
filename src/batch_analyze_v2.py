@@ -3,7 +3,10 @@ import re
 import sys
 from pathlib import Path
 
-from editorial_hooks import enrich_piece
+try:
+    from .editorial_hooks import enrich_piece
+except ImportError:  # Support direct script execution from the src directory.
+    from editorial_hooks import enrich_piece
 
 KEYWORDS = {
     "प्रधानमन्त्री": 6, "मन्त्री": 5, "अर्थमन्त्री": 6, "सभामुख": 4, "अध्यक्ष": 4,
@@ -108,6 +111,24 @@ def transcript_quality_penalty(text, avg_logprob=None):
         elif avg_logprob < -0.7:
             penalty -= 5
     return penalty
+
+def transcript_quality_issues(text, avg_logprob=None):
+    """Fail closed on transcripts too weak to support editorial selection."""
+    value = clean(text)
+    dev = len(re.findall(r"[\u0900-\u097F]", value))
+    latin = len(re.findall(r"[A-Za-z]", value))
+    letters = dev + latin
+    issues = []
+    if letters < 60:
+        issues.append("too_few_letters")
+    if letters and dev / letters < 0.45:
+        issues.append("low_devanagari_ratio")
+    if avg_logprob is not None and float(avg_logprob) < -0.95:
+        issues.append("low_whisper_confidence")
+    if looks_hallucinated_nepali(value):
+        issues.append("repetition_or_hallucination")
+    return issues
+
 
 def score(text, avg_logprob=None):
     text = clean(text)
@@ -259,7 +280,7 @@ def main(input_dir, output_file):
                 continue
             if c["duration"] < 60 or c["duration"] > 180:
                 continue
-            if c.get("avg_logprob") is not None and c["avg_logprob"] < -0.95:
+            if transcript_quality_issues(c.get("text", ""), c.get("avg_logprob")):
                 continue
             if speaker.lower() in GENERIC_SPEAKERS:
                 speaker = ""
@@ -284,6 +305,8 @@ def main(input_dir, output_file):
         vm = meta.get(video, {})
         speaker = clean(vm.get("speaker"))
         for w in build_long_windows(segments):
+            if transcript_quality_issues(w.get("text", ""), w.get("avg_logprob")):
+                continue
             sp = clean(vm.get("speaker"))
             if sp.lower() in GENERIC_SPEAKERS:
                 sp = ""

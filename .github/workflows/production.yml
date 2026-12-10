@@ -1,8 +1,10 @@
 name: Parliament Pulse Nepal Production
 
-# Production publishing is intentionally manual until the V2 test pipeline
-# passes its editorial/visual review on a fresh source set.
+# Scheduled jobs build a daily review package only. Public publishing remains
+# a separate manual approval workflow.
 on:
+  schedule:
+    - cron: "15 4 * * *" # 09:45 Nepal time
   workflow_dispatch:
     inputs:
       slot:
@@ -14,11 +16,6 @@ on:
           - daily
       footage_reuse_authorized:
         description: "Confirm you have permission or a valid licence to reuse the official Parliament footage on YouTube"
-        required: true
-        default: false
-        type: boolean
-      editorial_approval_confirmed:
-        description: "Confirm every Long/Short master and its metadata has passed your final editorial review before scheduling"
         required: true
         default: false
         type: boolean
@@ -35,9 +32,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
-      WHISPER_BEAM_SIZE: "5"
+      WHISPER_BEAM_SIZE: "1"
       WHISPER_TEMPERATURE: "0.0"
-      WHISPER_CPU_THREADS: "2"
+      WHISPER_CPU_THREADS: "4"
       WHISPER_TRANSCRIPTION_MODEL: "large-v3-turbo"
 
     steps:
@@ -49,15 +46,19 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Require explicit footage reuse permission
+      - name: Require footage reuse authorization
         env:
           FOOTAGE_REUSE_AUTHORIZED: ${{ inputs.footage_reuse_authorized }}
+          STORED_FOOTAGE_REUSE_AUTHORIZATION: ${{ secrets.FOOTAGE_REUSE_AUTHORIZED }}
         run: |
-          if [ "$FOOTAGE_REUSE_AUTHORIZED" != "true" ]; then
-            echo "::error::Production blocked. Confirm you have permission or a valid licence to reuse the official Parliament footage on YouTube."
+          # A scheduled run must never assume that permission was granted.
+          # Store the literal value "true" as the FOOTAGE_REUSE_AUTHORIZED
+          # repository secret only after the channel owner has valid reuse rights.
+          if [ "$FOOTAGE_REUSE_AUTHORIZED" != "true" ] && [ "$STORED_FOOTAGE_REUSE_AUTHORIZATION" != "true" ]; then
+            echo "::error::Production blocked. Confirm a valid licence or written permission first. For scheduled builds, set the FOOTAGE_REUSE_AUTHORIZED repository secret to true only after permission is obtained."
             exit 1
           fi
-          echo "Explicit footage reuse permission confirmed."
+          echo "Footage reuse authorization confirmed."
 
       - name: Install FFmpeg and fonts
         run: |
@@ -69,7 +70,7 @@ jobs:
 
       - name: Compile production pipeline
         run: |
-          python -m py_compile             src/download_multi.py             src/batch_transcribe.py             src/batch_analyze_v2.py             src/editorial_hooks.py             src/normalize_selection.py             src/batch_translate.py             src/indictrans_onnx.py             src/generate_metadata_v2.py             src/validate_metadata.py             src/editorial_gate.py             src/editorial_review.py             src/content_ledger.py             src/render_stories.py             src/assemble_stories.py             src/generate_thumbnails_v2.py             src/quality_control.py             src/youtube_upload.py             src/upload_youtube_batch.py             src/verify_youtube.py
+          python -m py_compile             src/discover.py             src/download_multi.py             src/batch_transcribe.py             src/batch_analyze_v2.py             src/editorial_hooks.py             src/normalize_selection.py             src/batch_translate.py             src/indictrans_onnx.py             src/generate_metadata_v2.py             src/validate_metadata.py             src/editorial_gate.py             src/editorial_review.py             src/content_ledger.py             src/render_stories.py             src/assemble_stories.py             src/generate_thumbnails_v2.py             src/quality_control.py             src/youtube_upload.py             src/upload_youtube_batch.py             src/verify_youtube.py
 
       - name: Verify internal topic-summary dependencies (no subtitle overlays)
         run: |
@@ -111,9 +112,10 @@ jobs:
           PY
 
       - name: Transcribe candidate videos
+        timeout-minutes: 240
         run: |
           mkdir -p data/transcripts
-          python src/batch_transcribe.py data/videos data/transcripts
+          python -u src/batch_transcribe.py data/videos data/transcripts
 
       - name: Clean transcripts
         run: |

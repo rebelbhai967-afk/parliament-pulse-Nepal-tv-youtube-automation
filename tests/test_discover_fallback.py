@@ -36,10 +36,30 @@ class FakeSession:
                 '<div>House of Representatives '
                 '<a href="/baithak-detail/hr-session">Official meeting</a></div>'
             )
+        if url == "https://digital.parliament.gov.np/baithak-detail/hr-session":
+            return FakeResponse(
+                "<html><body><h1>प्रतिनिधि सभा बैठक</h1></body></html>"
+            )
         raise AssertionError(f"Unexpected URL requested: {url}")
 
 
 class DiscoverFallbackTests(unittest.TestCase):
+    def test_digital_meeting_house_comes_from_detail_not_parent_navigation(self):
+        class DetailSession:
+            def get(self, url, **kwargs):
+                return FakeResponse(
+                    "<html><head><title>कृषि समिति बैठक</title></head>"
+                    "<body><h1>कृषि तथा प्राकृतिक स्रोत समिति</h1>"
+                    "<h2>प्रतिनिधि सभा समिति</h2></body></html>"
+                )
+        candidate = (
+            "https://digital.parliament.gov.np/baithak-detail/example",
+            "कृषि तथा प्राकृतिक स्रोत समिति",
+            "राष्ट्रिय सभा राष्ट्रिय सभा बैठक नेभिगेसन",
+        )
+        result = discover._inspect_digital_candidate(DetailSession(), {}, candidate)
+        self.assertEqual(result[3], "House of Representatives")
+
     def test_digital_house_classifies_explicit_house_affiliated_committees(self):
         self.assertEqual(discover.digital_house("प्रतिनिधि सभा समिति"), "House of Representatives")
         self.assertEqual(discover.digital_house("राष्ट्रिय सभा समिति"), "National Assembly")
@@ -97,6 +117,29 @@ class DiscoverFallbackTests(unittest.TestCase):
                 {item["house"] for item in payload["collections"]},
                 {"National Assembly", "House of Representatives"},
             )
+
+    def test_national_assembly_dedicated_archive_is_added_when_general_archive_fails(self):
+        class NationalArchiveFallbackSession(FakeSession):
+            def get(self, url, **kwargs):
+                if url == "https://na.parliament.gov.np/np/videos":
+                    import requests
+                    raise requests.ConnectionError("general archive unavailable")
+                if url == "https://hr.parliament.gov.np/en/videos":
+                    return FakeResponse('<a href="/en/videos/hr-session">House archive</a>')
+                raise AssertionError(f"Unexpected URL requested: {url}")
+
+        with patch.object(discover.requests, "Session", NationalArchiveFallbackSession), patch.object(
+            discover, "discover_digital", return_value=[]
+        ), patch.object(discover.time, "sleep", lambda *_: None):
+            with tempfile.TemporaryDirectory() as temp_dir:
+                output = Path(temp_dir) / "collections.json"
+                discover.discover(output)
+                payload = json.loads(output.read_text(encoding="utf-8"))
+
+        na = [x for x in payload["collections"] if x["house"] == "National Assembly"]
+        self.assertEqual(len(na), 1)
+        self.assertEqual(na[0]["url"], "https://na.parliament.gov.np/en/videos/National-Assembly-Nepal")
+        self.assertEqual(na[0]["platform"], "legacy_parliament")
 
     def test_partial_legacy_archive_is_preserved_and_missing_house_is_filled(self):
         with tempfile.TemporaryDirectory() as temp_dir:

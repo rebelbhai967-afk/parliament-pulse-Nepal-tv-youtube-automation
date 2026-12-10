@@ -7,10 +7,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import requests
-import urllib3
 from bs4 import BeautifulSoup
-
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 DIGITAL_URL = "https://digital.parliament.gov.np/baithak"
 LEGACY_SOURCES = [
@@ -57,9 +54,9 @@ def digital_house(text):
 
 def _inspect_digital_candidate(session, headers, candidate):
     full, title, parent_text = candidate
-    house = digital_house(" ".join((title, parent_text)))
-    if house:
-        return full, title, parent_text, house
+    # Parent containers can include unrelated navigation labels for both
+    # Houses. Verify the actual meeting detail page before assigning a House.
+    house = ""
     try:
         detail = session.get(full, headers=headers, timeout=(5, 12))
         detail.raise_for_status()
@@ -83,6 +80,9 @@ def _inspect_digital_candidate(session, headers, candidate):
             ))
     except requests.RequestException as exc:
         print(f"WARNING: Could not inspect official meeting page {full}: {exc}", file=sys.stderr)
+        # Only the link title is a safe fallback; parent text may contain
+        # unrelated navigation labels from the other House.
+        house = digital_house(title)
     return full, title, parent_text, house
 
 
@@ -186,6 +186,20 @@ def discover_legacy(session, headers):
             source_count += 1
         if not source_count:
             print(f"WARNING: Legacy archive returned no collection links for {source['house']}.", file=sys.stderr)
+    # The National Assembly also publishes a dedicated official video
+    # collection page. Keep it as a targeted fallback when the general Nepali
+    # archive endpoint is unavailable or returns no collection links.
+    na_archive = "https://na.parliament.gov.np/en/videos/National-Assembly-Nepal"
+    if not any(item.get("source_id") == "national_assembly" for item in collections):
+        collections.append({
+            "source_id": "national_assembly",
+            "house": "National Assembly",
+            "title": "National Assembly official video archive",
+            "url": na_archive,
+            "source_index": len(collections),
+            "platform": "legacy_parliament",
+        })
+        print("Added targeted official National Assembly video archive fallback.")
     return collections
 
 def discover(output_path):
@@ -193,6 +207,8 @@ def discover(output_path):
     out.parent.mkdir(parents=True, exist_ok=True)
     headers = {"User-Agent": "Mozilla/5.0 (compatible; ParliamentPulseNepal/1.0)"}
     session = requests.Session()
+    # Keep Requests' default TLS certificate verification enabled.
+    # Never bypass certificate validation for official or third-party hosts.
     session.headers.update(headers)
 
     # Discover both official source families. Legacy archives remain first

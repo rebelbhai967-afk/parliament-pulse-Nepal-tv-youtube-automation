@@ -1,0 +1,85 @@
+name: Original Content Daily Review Build
+
+on:
+  schedule:
+    - cron: '15 4 * * *' # 09:45 Nepal time (UTC+5:45)
+  workflow_dispatch:
+  push:
+    branches: [main, "feat/original-content-automation"]
+    paths:
+      - "data/original_story.json"
+      - "automation_posting/render_original_explainer.py"
+      - "automation_posting/research_official_committees.py"
+      - "automation_posting/validate_story_against_snapshot.py"
+      - "automation_posting/generate_daily_story_from_snapshot.py"
+      - ".github/workflows/original-content.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  render-original-content:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install rendering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core fontconfig
+          python -m pip install --upgrade pip pillow
+      - name: Refresh official Parliament committee snapshot (read-only)
+        run: python automation_posting/research_official_committees.py
+      - name: Generate today's original story from official snapshot
+        run: python automation_posting/generate_daily_story_from_snapshot.py
+      - name: Validate story claims against today's official snapshot
+        run: python automation_posting/validate_story_against_snapshot.py
+      - name: Check whether a verified story brief is ready
+        id: brief
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from datetime import datetime
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          story=json.loads(Path("data/original_story.json").read_text(encoding="utf-8"))
+          title=str(story.get("title","")).strip()
+          facts=story.get("key_points",[])
+          sources=story.get("sources",[])
+          status=str(story.get("fact_check_status",""))
+          today=datetime.now(ZoneInfo("Asia/Kathmandu")).date().isoformat()
+          fresh=today in status
+          placeholders=("यहाँ ","placeholder","write here","example fact")
+          text=" ".join([title]+[str(x) for x in facts])
+          ready=bool(title and len(facts)>=3 and sources and all(str(x).startswith("https://") for x in sources)
+                     and not any(p.lower() in text.lower() for p in placeholders)
+                     and len(set(str(x).strip() for x in facts))==len(facts)
+                     and all(len(str(x).strip())>=25 for x in facts)
+                     and fresh)
+          Path("output/original-content").mkdir(parents=True,exist_ok=True)
+          if not ready:
+              Path("output/original-content/WAITING_FOR_VERIFIED_STORY.txt").write_text(
+                  "No media generated. Require at least three distinct verified facts, HTTPS sources, and fact_check_status dated today in Asia/Kathmandu. Official-source consistency validation must also pass.\n",
+                  encoding="utf-8")
+              print("Story brief is incomplete, contains placeholders, or is stale; rendering safely skipped.")
+          else:
+              print("Story brief is structurally valid, current-dated, and passed official-source consistency validation.")
+          with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
+              f.write("ready="+("true" if ready else "false")+"\n")
+          PY
+      - name: Render original graphics (16:9 Long + 9:16 Short)
+        if: steps.brief.outputs.ready == 'true'
+        run: python automation_posting/render_original_explainer.py data/original_story.json output/original-content
+      - name: Upload review package (never publishes)
+        uses: actions/upload-artifact@v4
+        with:
+          name: original-content-review-${{ github.run_id }}
+          path: |
+            output/original-content/
+            output/research/
+          if-no-files-found: error
+          retention-days: 7

@@ -83,15 +83,14 @@ def render_segment(piece, output, kind, start, duration):
     if kind == "short":
         # Keep the complete original 16:9 frame visible over a blurred background.
         filters += [
-            "split=2[bg][fg]",
-            "[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=18:8[bg]",
-            "[fg]scale=1080:-2[fg]",
+            "[0:v]split=2[bg0][fg0]",
+            "[bg0]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=18:8[bg]",
+            "[fg0]scale=1080:-2[fg]",
             "[bg][fg]overlay=0:(H-h)/2[base]"
         ]
     else:
         filters += [
-            "scale=1920:1080:force_original_aspect_ratio=decrease",
-            "pad=1920:1080:(ow-iw)/2:(oh-ih)/2[base]"
+            "[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2[base]"
         ]
     if use_logo:
         command += ["-i", str(logo)]
