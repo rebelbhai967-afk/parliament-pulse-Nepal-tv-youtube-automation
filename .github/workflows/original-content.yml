@@ -44,7 +44,7 @@ jobs:
           sources=story.get("sources",[])
           text=" ".join([title]+[str(x) for x in facts])
           status=str(story.get("fact_check_status",""))
-          match=re.search(r"(20\\d{2}-\\d{2}-\\d{2})", status)
+          match=re.search(r"(20\d{2}-\d{2}-\d{2})", status)
           checked_date=match.group(1) if match else ""
           today=datetime.now(ZoneInfo("Asia/Kathmandu")).date().isoformat()
           fresh=bool(checked_date and checked_date == today)
