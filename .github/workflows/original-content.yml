@@ -1,0 +1,65 @@
+name: Original Content Daily Build
+
+on:
+  schedule:
+    - cron: '15 4 * * *' # 09:45 Nepal time
+  workflow_dispatch:
+  push:
+    branches: [main, "feat/original-content-clean"]
+    paths:
+      - "automation_posting/**"
+      - "data/original_story.json"
+      - ".github/workflows/original-content.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: original-content-build
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install official research and rendering dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core fontconfig
+          python -m pip install --upgrade pip pillow google-api-python-client google-auth google-auth-oauthlib google-auth-httplib2
+      - name: Read official Parliament committee page
+        run: python automation_posting/research_official_committees.py
+      - name: Generate today's Nepali story from official snapshot
+        run: python automation_posting/generate_daily_story_from_snapshot.py
+      - name: Validate all claims against official snapshot
+        run: python automation_posting/validate_story_against_snapshot.py
+      - name: Render original Long and Short videos
+        run: python automation_posting/render_original_explainer.py data/original_story.json output/original-content
+      - name: Upload review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: original-content-review-${{ github.run_id }}
+          path: |
+            output/original-content/
+            output/research/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish Long and Short videos automatically
+        env:
+          YOUTUBE_CLIENT_SECRET_JSON: ${{ secrets.YOUTUBE_CLIENT_SECRET_JSON }}
+          YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+          EXPECTED_YOUTUBE_CHANNEL_ID: ${{ vars.EXPECTED_YOUTUBE_CHANNEL_ID || 'UCbseaTPK0tSanMoU2zAI39g' }}
+        run: |
+          if [ -n "$YOUTUBE_CLIENT_SECRET_JSON" ] && [ -n "$YOUTUBE_TOKEN_JSON" ] && [ -n "$EXPECTED_YOUTUBE_CHANNEL_ID" ]; then
+            python automation_posting/publish_original_content.py
+          else
+            echo "Video build completed, but automatic publishing is not configured."
+            echo "Add YOUTUBE_CLIENT_SECRET_JSON and YOUTUBE_TOKEN_JSON as Actions secrets."
+            echo "Add EXPECTED_YOUTUBE_CHANNEL_ID as a repository Actions variable."
+          fi
