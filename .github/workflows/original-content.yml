@@ -10,6 +10,7 @@ on:
       - "data/original_story.json"
       - "automation_posting/render_original_explainer.py"
       - "automation_posting/research_official_committees.py"
+      - "automation_posting/validate_story_against_snapshot.py"
       - ".github/workflows/original-content.yml"
 
 permissions:
@@ -31,13 +32,14 @@ jobs:
           python -m pip install --upgrade pip pillow
       - name: Refresh official Parliament committee snapshot (read-only)
         run: python automation_posting/research_official_committees.py
+      - name: Validate story claims against today's official snapshot
+        run: python automation_posting/validate_story_against_snapshot.py
       - name: Check whether a verified story brief is ready
         id: brief
         run: |
           python - <<'PY'
           import json
           import os
-          import re
           from datetime import datetime
           from pathlib import Path
           from zoneinfo import ZoneInfo
@@ -45,26 +47,24 @@ jobs:
           title=str(story.get("title","")).strip()
           facts=story.get("key_points",[])
           sources=story.get("sources",[])
-          text=" ".join([title]+[str(x) for x in facts])
           status=str(story.get("fact_check_status",""))
-          match=re.search(r"(20\d{2}-\d{2}-\d{2})", status)
-          checked_date=match.group(1) if match else ""
           today=datetime.now(ZoneInfo("Asia/Kathmandu")).date().isoformat()
-          fresh=bool(checked_date and checked_date == today)
+          fresh=today in status
           placeholders=("यहाँ ","placeholder","write here","example fact")
+          text=" ".join([title]+[str(x) for x in facts])
           ready=bool(title and len(facts)>=3 and sources and all(str(x).startswith("https://") for x in sources)
                      and not any(p.lower() in text.lower() for p in placeholders)
                      and len(set(str(x).strip() for x in facts))==len(facts)
                      and all(len(str(x).strip())>=25 for x in facts)
                      and fresh)
           Path("output/original-content").mkdir(parents=True,exist_ok=True)
-          if ready:
-              print("Verified brief is structurally valid and fact-check date is current in Nepal.")
-          else:
+          if not ready:
               Path("output/original-content/WAITING_FOR_VERIFIED_STORY.txt").write_text(
-                  "No media generated. Require at least three distinct verified facts, HTTPS sources, and fact_check_status dated today in Asia/Kathmandu. Refresh official-source research before rendering. This is a safety hold, not a successful content publication.\n",
+                  "No media generated. Require at least three distinct verified facts, HTTPS sources, and fact_check_status dated today in Asia/Kathmandu. Official-source consistency validation must also pass.\n",
                   encoding="utf-8")
               print("Story brief is incomplete, contains placeholders, or is stale; rendering safely skipped.")
+          else:
+              print("Story brief is structurally valid, current-dated, and passed official-source consistency validation.")
           with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
               f.write("ready="+("true" if ready else "false")+"\n")
           PY
