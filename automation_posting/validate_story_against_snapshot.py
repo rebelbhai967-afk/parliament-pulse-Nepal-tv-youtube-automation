@@ -16,7 +16,7 @@ expected_categories = {"प्रतिनिधि सभा": 10, "राष�
 if snapshot.get("category_counts") != expected_categories:
     raise SystemExit("FAIL: official committee category totals differ.")
 category_claims = ["प्रतिनिधि सभा", "राष्ट्रिय सभा", "संयुक्त", "विशेष"]
-if not all(str(n) in joined for n in expected_categories.values()) or not all(k in joined for k in category_claims):
+nepali_digits = str.maketrans("0123456789", "०१२३४५६७८९")\nif not all(str(n).translate(nepali_digits) in joined or str(n) in joined for n in expected_categories.values()) or not all(k in joined for k in category_claims):
     raise SystemExit("FAIL: story brief does not state all current committee category totals.")
 if not re.search(r"१८", joined):
     raise SystemExit("FAIL: story brief does not state the active committee total (18).")
