@@ -11,6 +11,7 @@ on:
       - "automation_posting/render_original_explainer.py"
       - "automation_posting/research_official_committees.py"
       - "automation_posting/validate_story_against_snapshot.py"
+      - "automation_posting/generate_daily_story_from_snapshot.py"
       - ".github/workflows/original-content.yml"
 
 permissions:
