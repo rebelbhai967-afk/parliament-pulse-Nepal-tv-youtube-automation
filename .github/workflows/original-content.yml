@@ -1,6 +1,8 @@
-name: Original Content Review Build
+name: Original Content Daily Review Build
 
 on:
+  schedule:
+    - cron: '15 4 * * *' # 09:45 Nepal time (UTC+5:45)
   workflow_dispatch:
   push:
     branches: [main, "feat/original-content-automation"]
@@ -32,25 +34,34 @@ jobs:
           python - <<'PY'
           import json
           import os
+          import re
+          from datetime import datetime
           from pathlib import Path
+          from zoneinfo import ZoneInfo
           story=json.loads(Path("data/original_story.json").read_text(encoding="utf-8"))
           title=str(story.get("title","")).strip()
           facts=story.get("key_points",[])
           sources=story.get("sources",[])
           text=" ".join([title]+[str(x) for x in facts])
+          status=str(story.get("fact_check_status",""))
+          match=re.search(r"(20\\d{2}-\\d{2}-\\d{2})", status)
+          checked_date=match.group(1) if match else ""
+          today=datetime.now(ZoneInfo("Asia/Kathmandu")).date().isoformat()
+          fresh=bool(checked_date and checked_date == today)
           placeholders=("यहाँ ","placeholder","write here","example fact")
           ready=bool(title and len(facts)>=3 and sources and all(str(x).startswith("https://") for x in sources)
                      and not any(p.lower() in text.lower() for p in placeholders)
                      and len(set(str(x).strip() for x in facts))==len(facts)
-                     and all(len(str(x).strip())>=25 for x in facts))
+                     and all(len(str(x).strip())>=25 for x in facts)
+                     and fresh)
           Path("output/original-content").mkdir(parents=True,exist_ok=True)
           if ready:
-              print("Verified-brief structure is ready for rendering.")
+              print("Verified brief is structurally valid and fact-check date is current in Nepal.")
           else:
               Path("output/original-content/WAITING_FOR_VERIFIED_STORY.txt").write_text(
-                  "No media generated. Replace data/original_story.json placeholders with at least three distinct, verified factual points and HTTPS source URLs. This is a safety hold, not a successful content publication.\n",
+                  "No media generated. Require at least three distinct verified facts, HTTPS sources, and fact_check_status dated today in Asia/Kathmandu. Refresh official-source research before rendering. This is a safety hold, not a successful content publication.\n",
                   encoding="utf-8")
-              print("Story template detected; rendering safely skipped.")
+              print("Story brief is incomplete, contains placeholders, or is stale; rendering safely skipped.")
           with open(os.environ["GITHUB_OUTPUT"],"a",encoding="utf-8") as f:
               f.write("ready="+("true" if ready else "false")+"\n")
           PY
