@@ -51,16 +51,15 @@ jobs:
           retention-days: 7
 
       - name: Publish Long and Short videos automatically
-        if: ${{ secrets.YOUTUBE_CLIENT_SECRET_JSON != '' && secrets.YOUTUBE_TOKEN_JSON != '' && vars.EXPECTED_YOUTUBE_CHANNEL_ID != '' }}
         env:
           YOUTUBE_CLIENT_SECRET_JSON: ${{ secrets.YOUTUBE_CLIENT_SECRET_JSON }}
           YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
           EXPECTED_YOUTUBE_CHANNEL_ID: ${{ vars.EXPECTED_YOUTUBE_CHANNEL_ID }}
-        run: python automation_posting/publish_original_content.py
-
-      - name: Explain first-time authorization requirement
-        if: ${{ secrets.YOUTUBE_CLIENT_SECRET_JSON == '' || secrets.YOUTUBE_TOKEN_JSON == '' || vars.EXPECTED_YOUTUBE_CHANNEL_ID == '' }}
         run: |
-          echo "Video build completed, but automatic publishing is not configured."
-          echo "Add YOUTUBE_CLIENT_SECRET_JSON and YOUTUBE_TOKEN_JSON as Actions secrets."
-          echo "Add EXPECTED_YOUTUBE_CHANNEL_ID as a repository Actions variable."
+          if [ -n "$YOUTUBE_CLIENT_SECRET_JSON" ] && [ -n "$YOUTUBE_TOKEN_JSON" ] && [ -n "$EXPECTED_YOUTUBE_CHANNEL_ID" ]; then
+            python automation_posting/publish_original_content.py
+          else
+            echo "Video build completed, but automatic publishing is not configured."
+            echo "Add YOUTUBE_CLIENT_SECRET_JSON and YOUTUBE_TOKEN_JSON as Actions secrets."
+            echo "Add EXPECTED_YOUTUBE_CHANNEL_ID as a repository Actions variable."
+          fi
