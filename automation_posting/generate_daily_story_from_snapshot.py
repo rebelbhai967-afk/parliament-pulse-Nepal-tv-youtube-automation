@@ -50,5 +50,5 @@ story = {
     "fact_check_status": f"claims_generated_and_checked_against_official_parliament_committee_page_{date}",
 }
 out = Path("data/original_story.json")
-out.write_text(json.dumps(story, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+out.write_text(json.dumps(story, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 print(f"PASS: generated {len(points)} dated Nepali story claims from the official snapshot ({date}).")
