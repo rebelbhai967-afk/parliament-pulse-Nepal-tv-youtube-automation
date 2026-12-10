@@ -32,6 +32,8 @@ jobs:
           python -m pip install --upgrade pip pillow
       - name: Refresh official Parliament committee snapshot (read-only)
         run: python automation_posting/research_official_committees.py
+      - name: Generate today's original story from official snapshot
+        run: python automation_posting/generate_daily_story_from_snapshot.py
       - name: Validate story claims against today's official snapshot
         run: python automation_posting/validate_story_against_snapshot.py
       - name: Check whether a verified story brief is ready
