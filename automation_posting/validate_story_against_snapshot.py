@@ -7,32 +7,45 @@ story = json.loads(Path("data/original_story.json").read_text(encoding="utf-8"))
 snapshot = json.loads(Path("output/research/official_committee_snapshot.json").read_text(encoding="utf-8"))
 if snapshot.get("extraction_status") != "passed_structural_checks":
     raise SystemExit("FAIL: official snapshot did not pass extraction checks.")
+
 points = [str(x) for x in story.get("key_points", [])]
-joined = " ".join(points)
 digits = str.maketrans("0123456789", "०१२३४५६७८९")
-if snapshot.get("active_committee_count") != 18:
-    raise SystemExit("FAIL: expected 18 committees in current official snapshot.")
-expected = {"प्रतिनिधि सभा": 10, "राष्ट्रिय सभा": 4, "संयुक्त": 2, "विशेष": 2}
-if snapshot.get("category_counts") != expected:
-    raise SystemExit("FAIL: official committee category totals differ.")
-for category, count in expected.items():
-    if category not in joined or str(count).translate(digits) not in joined:
-        raise SystemExit(f"FAIL: story brief is missing current category count for {category}.")
-if "१८" not in joined:
-    raise SystemExit("FAIL: story brief does not state the active committee total (18).")
+
+def has_number(text, number):
+    return str(number) in text or str(number).translate(digits) in text
+
+active_total = snapshot.get("active_committee_count")
+if not isinstance(active_total, int):
+    raise SystemExit("FAIL: official snapshot has no valid active committee total.")
+if not any("समिति" in point and has_number(point, active_total) for point in points):
+    raise SystemExit(f"FAIL: story does not state the current active committee total ({active_total}).")
+
+category_counts = snapshot.get("category_counts")
+if not isinstance(category_counts, dict) or not category_counts:
+    raise SystemExit("FAIL: official snapshot has no category counts.")
+for category, count in category_counts.items():
+    if not isinstance(count, int):
+        raise SystemExit(f"FAIL: invalid official category count for {category}.")
+    if not any(category in point and has_number(point, count) for point in points):
+        raise SystemExit(f"FAIL: story category count for {category} does not match today's snapshot ({count}).")
+
+# These are editorially selected committees; the source snapshot, not yesterday's
+# hard-coded figures, is authoritative for their current meeting totals.
 checks = [
-    ("कृषि तथा प्राकृतिक स्रोत समिति", "कृषि तथा प्राकृतिक स्रोत", 19),
-    ("अर्थ समिति", "अर्थ समिति", 47),
-    ("शिक्षा, स्वास्थ्य तथा सूचना प्रविधि समिति", "शिक्षा, स्वास्थ्य तथा सूचना प्रविधि", None),
-    ("विधायन व्यवस्थापन समिति", "विधायन व्यवस्थापन", 54),
+    ("कृषि तथा प्राकृतिक स्रोत समिति", "कृषि तथा प्राकृतिक स्रोत"),
+    ("अर्थ समिति", "अर्थ समिति"),
+    ("शिक्षा, स्वास्थ्य तथा सूचना प्रविधि समिति", "शिक्षा, स्वास्थ्य तथा सूचना प्रविधि"),
+    ("विधायन व्यवस्थापन समिति", "विधायन व्यवस्थापन"),
 ]
-for claim_name, source_name, fixed in checks:
-    matching = [c for c in snapshot["committees"] if source_name in c["name_and_details"]]
+committees = snapshot.get("committees", [])
+for claim_name, source_name in checks:
+    matching = [c for c in committees if source_name in c.get("name_and_details", "")]
     if len(matching) != 1:
         raise SystemExit(f"FAIL: could not uniquely match {claim_name} in official snapshot.")
-    actual = matching[0]["meetings"]
-    if fixed is not None and actual != fixed:
-        raise SystemExit(f"FAIL: editorial expected value for {claim_name} ({fixed}) differs from source ({actual}).")
-    if not any(claim_name in p and (str(actual) in p or str(actual).translate(digits) in p) for p in points):
-        raise SystemExit(f"FAIL: story brief meeting count for {claim_name} does not match source ({actual}).")
-print("PASS: story committee totals and selected meeting counts match today's official snapshot.")
+    actual = matching[0].get("meetings")
+    if not isinstance(actual, int):
+        raise SystemExit(f"FAIL: official meeting count is invalid for {claim_name}.")
+    if not any(claim_name in point and has_number(point, actual) for point in points):
+        raise SystemExit(f"FAIL: story meeting count for {claim_name} does not match today's snapshot ({actual}).")
+
+print("PASS: story totals, category counts, and selected committee meeting counts match today's official snapshot.")
