@@ -40,7 +40,7 @@ jobs:
         run: python automation_posting/validate_story_against_snapshot.py
       - name: Render original Long and Short videos
         run: python automation_posting/render_original_explainer.py data/original_story.json output/original-content
-      - name: Upload review artifact\n
+      - name: Upload review artifact
         uses: actions/upload-artifact@v4
         with:
           name: original-content-review-${{ github.run_id }}
