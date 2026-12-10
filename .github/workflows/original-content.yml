@@ -54,7 +54,7 @@ jobs:
         env:
           YOUTUBE_CLIENT_SECRET_JSON: ${{ secrets.YOUTUBE_CLIENT_SECRET_JSON }}
           YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
-          EXPECTED_YOUTUBE_CHANNEL_ID: ${{ vars.EXPECTED_YOUTUBE_CHANNEL_ID }}
+          EXPECTED_YOUTUBE_CHANNEL_ID: ${{ vars.EXPECTED_YOUTUBE_CHANNEL_ID || 'UCbseaTPK0tSanMoU2zAI39g' }}
         run: |
           if [ -n "$YOUTUBE_CLIENT_SECRET_JSON" ] && [ -n "$YOUTUBE_TOKEN_JSON" ] && [ -n "$EXPECTED_YOUTUBE_CHANNEL_ID" ]; then
             python automation_posting/publish_original_content.py
