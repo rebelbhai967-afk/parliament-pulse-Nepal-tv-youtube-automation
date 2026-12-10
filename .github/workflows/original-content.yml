@@ -31,7 +31,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-noto-core fontconfig
-          python -m pip install --upgrade pip pillow
+          python -m pip install --upgrade pip pillow google-api-python-client google-auth google-auth-oauthlib google-auth-httplib2
       - name: Read official Parliament committee page
         run: python automation_posting/research_official_committees.py
       - name: Generate today's Nepali story from official snapshot
@@ -40,7 +40,7 @@ jobs:
         run: python automation_posting/validate_story_against_snapshot.py
       - name: Render original Long and Short videos
         run: python automation_posting/render_original_explainer.py data/original_story.json output/original-content
-      - name: Upload review artifact (no publishing)
+      - name: Upload review artifact\n
         uses: actions/upload-artifact@v4
         with:
           name: original-content-review-${{ github.run_id }}
@@ -49,3 +49,18 @@ jobs:
             output/research/
           if-no-files-found: error
           retention-days: 7
+
+      - name: Publish Long and Short videos automatically
+        if: ${{ secrets.YOUTUBE_CLIENT_SECRET_JSON != '' && secrets.YOUTUBE_TOKEN_JSON != '' && vars.EXPECTED_YOUTUBE_CHANNEL_ID != '' }}
+        env:
+          YOUTUBE_CLIENT_SECRET_JSON: ${{ secrets.YOUTUBE_CLIENT_SECRET_JSON }}
+          YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+          EXPECTED_YOUTUBE_CHANNEL_ID: ${{ vars.EXPECTED_YOUTUBE_CHANNEL_ID }}
+        run: python automation_posting/publish_original_content.py
+
+      - name: Explain first-time authorization requirement
+        if: ${{ secrets.YOUTUBE_CLIENT_SECRET_JSON == '' || secrets.YOUTUBE_TOKEN_JSON == '' || vars.EXPECTED_YOUTUBE_CHANNEL_ID == '' }}
+        run: |
+          echo "Video build completed, but automatic publishing is not configured."
+          echo "Add YOUTUBE_CLIENT_SECRET_JSON and YOUTUBE_TOKEN_JSON as Actions secrets."
+          echo "Add EXPECTED_YOUTUBE_CHANNEL_ID as a repository Actions variable."
