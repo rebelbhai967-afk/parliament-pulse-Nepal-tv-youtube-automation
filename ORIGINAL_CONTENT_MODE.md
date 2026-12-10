@@ -13,7 +13,7 @@ The renderer creates:
 - `source_manifest.json`: source URLs and an explicit fact-check status field.
 
 ## Automation boundaries
-- The story brief is still supplied by an editor. Source URLs are required, but the renderer does not independently verify that every claim is supported by those sources.
+- A read-only daily extractor now fetches the official Parliament committee page and stores a structured snapshot in the review artifact. It fails closed unless it finds exactly 18 committee cards with the expected 10/4/2/2 category counts. The story brief is still editor-supplied; extraction does not automatically rewrite or certify story claims. Source URLs are required, but the renderer does not independently verify that every claim is supported by those sources.
 - Voice narration, automated research/fact-checking, platform-specific publishing adapters, OAuth setup, upload verification, retries and analytics are not implemented in this mode.
 - The workflow only uploads a review artifact. It never publishes or schedules public posts.
 - A successful render is a technical build result, not editorial approval or evidence that the claims are true.
