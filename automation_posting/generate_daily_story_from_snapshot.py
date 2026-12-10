@@ -34,14 +34,14 @@ if any(not isinstance(categories.get(name), int) for name in category_order):
     raise SystemExit("FAIL: snapshot category counts are incomplete.")
 
 date = datetime.now(ZoneInfo("Asia/Kathmandu")).date().isoformat()
-category_text = "समितिमध्ये " + "، ".join(
+category_text = "समितिमध्ये " + " र ".join(
     f"{name}का {categories[name]}" for name in category_order
 ) + " समिति रहेका छन्।"
 points = [
     f"सङ्घीय संसद्को आधिकारिक पोर्टलमा हाल {total} सक्रिय संसदीय समितिको विवरण प्रकाशित छ।",
     category_text,
 ]
-points.extend(f"{nameका} {meetings} बैठक आधिकारिक सूचीमा देखिन्छन्।"
+points.extend(f"{name}का {meetings} बैठक आधिकारिक सूचीमा देखिन्छन्।"
               for name, meetings in selected)
 story = {
     "title": f"नेपालका {total} सक्रिय संसदीय समिति: आधिकारिक विवरण र बैठक संख्या",
