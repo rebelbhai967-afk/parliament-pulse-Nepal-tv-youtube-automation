@@ -5,7 +5,6 @@ on:
   push:
     paths:
       - ".github/workflows/multi_story_v2_test.yml"
-      - "src/batch_translate.py"
       - "src/batch_transcribe.py"
       - "src/discover.py"
       - "src/download_multi.py"
@@ -20,12 +19,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
-      WHISPER_BEAM_SIZE: "1"
+      WHISPER_BEAM_SIZE: "3"
       WHISPER_TEMPERATURE: "0.0"
       WHISPER_CPU_THREADS: "2"
-      # Nepali speech accuracy takes priority over speed for subtitle source text.
-      WHISPER_TRANSCRIPTION_MODEL: "large-v3"
-      WHISPER_TRANSLATION_MODEL: "large-v3"
+      # Use large-v3-turbo for a practical CPU runtime; beam 3 retains a quality-focused decode.
+      WHISPER_TRANSCRIPTION_MODEL: "large-v3-turbo"
 
     steps:
       - name: Checkout repository
@@ -56,22 +54,8 @@ jobs:
 
       - name: Compile editorial pipeline and run source-discovery regression tests
         run: |
-          python -m py_compile src/discover.py src/download_multi.py src/collection_selection.py src/editorial_hooks.py src/batch_analyze_v2.py src/generate_metadata_v2.py src/batch_translate.py src/indictrans_onnx.py src/render_stories.py src/quality_control.py src/validate_metadata.py src/editorial_gate.py src/editorial_review.py src/normalize_selection.py
+          python -m py_compile src/discover.py src/download_multi.py src/collection_selection.py src/editorial_hooks.py src/batch_analyze_v2.py src/generate_metadata_v2.py src/render_stories.py src/quality_control.py src/validate_metadata.py src/editorial_gate.py src/editorial_review.py src/normalize_selection.py
           python -m unittest discover -s tests -v
-
-      - name: Smoke-test direct-audio subtitle dependencies
-        run: |
-          python - <<'PY'
-          from faster_whisper import WhisperModel
-          from pathlib import Path
-          import shutil
-          if not shutil.which("ffmpeg"):
-              raise RuntimeError("FFmpeg is required to extract original audio for English subtitles.")
-          from src.batch_translate import fmt, _selected_ranges
-          assert fmt(1.25) == "00:00:01,250"
-          print("Direct Whisper audio-to-English subtitle path is available.")
-          print("Original Nepali video/audio will be retained; only English SRT captions are generated.")
-          PY
 
       - name: Discover both Parliament Houses
         run: |
@@ -80,7 +64,7 @@ jobs:
 
       - name: Download latest collections from both Houses
         run: |
-          python src/download_multi.py data/parliament_collections.json data/videos 12 12
+          python src/download_multi.py data/parliament_collections.json data/videos 8 8
 
       - name: Verify multi-source download
         run: |
@@ -133,19 +117,10 @@ jobs:
           python src/normalize_selection.py data/multi_story_selection.json data/multi_story_selection.normalized.json
           mv data/multi_story_selection.normalized.json data/multi_story_selection.json
 
-      - name: Translate candidate transcripts to English subtitles and topic summaries
-        run: |
-          mkdir -p data/subtitles_v2
-          python src/batch_translate.py data/transcripts_clean data/subtitles_v2 data/subtitles_v2/topic_summaries.json data/multi_story_selection.json
-
-      - name: Run early English subtitle quality screen
-        run: |
-          python src/quality_control.py --subtitles-only data/multi_story_selection.json data/subtitles_v2
-
       - name: Generate human-style English metadata and hook package
         run: |
           mkdir -p data/metadata_v2
-          python src/generate_metadata_v2.py data/multi_story_selection.json data/metadata_v2 data/subtitles_v2/topic_summaries.json
+          python src/generate_metadata_v2.py data/multi_story_selection.json data/metadata_v2
 
       - name: Validate metadata, hooks and neutrality
         run: |
@@ -163,10 +138,10 @@ jobs:
         run: |
           python src/content_ledger.py data/multi_story_selection.json data/metadata_v2 data/content_ledger.json
 
-      - name: Render cold-open hooks and main story pieces with English subtitles
+      - name: Render original video pieces without subtitles
         run: |
           mkdir -p output/multi_story_pieces
-          python src/render_stories.py data/multi_story_selection.json data/subtitles_v2 output/multi_story_pieces
+          python src/render_stories.py data/multi_story_selection.json output/multi_story_pieces
 
       - name: Assemble Long and separate Short masters
         run: |
@@ -180,7 +155,7 @@ jobs:
 
       - name: Automated quality control
         run: |
-          python src/quality_control.py data/multi_story_selection.json output/multi_story_masters output/multi_story_thumbnails data/subtitles_v2
+          python src/quality_control.py data/multi_story_selection.json output/multi_story_masters output/multi_story_thumbnails
 
       - name: Verify story targets
         run: |
@@ -228,7 +203,7 @@ jobs:
             data/metadata_v2/
             data/content_ledger.json
             data/editorial_review_queue.json
-            data/subtitles_v2/
+
           if-no-files-found: error
           retention-days: 7
 

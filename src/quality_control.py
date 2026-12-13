@@ -68,110 +68,6 @@ def has_audio(path):
 
 
 
-def subtitle_stats(path):
-    text = path.read_text(encoding="utf-8", errors="replace")
-    cues = []
-    current = []
-    for line in text.splitlines():
-        line = line.strip()
-        if not line:
-            if current:
-                cues.append(" ".join(current))
-                current = []
-            continue
-        if "-->" in line or line.isdigit():
-            continue
-        current.append(line)
-    if current:
-        cues.append(" ".join(current))
-    joined = " ".join(cues)
-    letters = [ch for ch in joined if ch.isalpha()]
-    latin = [ch for ch in letters if ("A" <= ch <= "Z") or ("a" <= ch <= "z")]
-    ratio = (len(latin) / len(letters)) if letters else 0.0
-    return len(cues), ratio
-
-
-def subtitle_repetition_errors(path):
-    """Detect repeated cue/word loops that lexical coverage alone misses."""
-    text = path.read_text(encoding="utf-8", errors="replace")
-    cues, current = [], []
-    for line in text.splitlines():
-        line = line.strip()
-        if not line:
-            if current:
-                cues.append(" ".join(current))
-                current = []
-            continue
-        if "-->" in line or line.isdigit():
-            continue
-        current.append(line)
-    if current:
-        cues.append(" ".join(current))
-
-    normalize = lambda value: re.sub(r"[^a-z0-9]+", " ", value.lower()).strip()
-    normalized = [normalize(cue) for cue in cues if normalize(cue)]
-    errors = []
-    run = 1
-    for index in range(1, len(normalized)):
-        run = run + 1 if normalized[index] == normalized[index - 1] else 1
-        if run >= 3:
-            errors.append("same subtitle repeated in 3+ consecutive cues")
-            break
-
-    joined = " ".join(normalized)
-    if re.search(r"\b([a-z]{3,})(?:\s+\1){2,}\b", joined):
-        errors.append("same word repeated 3+ times consecutively")
-
-    words = re.findall(r"[a-z]+(?:'[a-z]+)?", joined)
-    # A phrase appearing repeatedly across a long parliamentary speech is not
-    # by itself a decoder loop: motions, names, and formal wording recur often.
-    # Flag only a phrase repeated immediately in a consecutive loop.
-    for size in (3, 4, 5, 6):
-        if len(words) < size * 3:
-            continue
-        run = 1
-        for i in range(size, len(words) - size + 1):
-            previous = words[i - size:i]
-            current = words[i:i + size]
-            if current == previous:
-                run += 1
-                if run >= 3:
-                    errors.append(f"consecutive repeated {size}-word phrase loop detected")
-                    break
-            else:
-                run = 1
-        if errors and errors[-1].endswith("phrase loop detected"):
-            break
-    return errors
-
-
-def validate_subtitles(selection, subtitles_dir, errors):
-    subtitles = Path(subtitles_dir)
-    checked = set()
-    for kind in ("long", "short"):
-        for i, story in enumerate(selection.get(f"{kind}_stories", []), 1):
-            for piece in story.get("pieces", []):
-                video = str(piece.get("video", "")).strip()
-                if not video:
-                    continue
-                stem = Path(video).stem
-                if stem in checked:
-                    continue
-                checked.add(stem)
-                path = subtitles / f"{stem}.srt"
-                if not path.exists():
-                    errors.append(f"{kind.title()} {i}: missing English subtitle file for {stem}")
-                    continue
-                cue_count, latin_ratio = subtitle_stats(path)
-                if cue_count == 0:
-                    errors.append(f"{kind.title()} {i}: empty subtitle file for {stem}")
-                elif latin_ratio < 0.55:
-                    errors.append(
-                        f"{kind.title()} {i}: subtitle file for {stem} is not English-first "
-                        f"(Latin-letter ratio {latin_ratio:.2f})"
-                    )
-
-
 def max_silence_seconds(path):
     result = subprocess.run(
         [
@@ -190,75 +86,6 @@ def max_silence_seconds(path):
     return max(durations, default=0.0)
 
 
-def looks_garbled_english(text):
-    """Reject obvious machine-translation corruption without judging normal prose."""
-    value = " ".join(str(text or "").split())
-    for token in re.findall(r"[A-Za-z]{16,}", value):
-        lowered = token.lower()
-        # Repeated 3-6 character chunks are a strong signal of corruption such as
-        # PROFRIBESTRIBSTRIB; normal English rarely repeats the same chunk 3+ times.
-        for size in range(3, 7):
-            chunks = [lowered[i:i + size] for i in range(0, len(lowered) - size + 1)]
-            repeated = {chunk for chunk in chunks if lowered.count(chunk) >= 3}
-            if repeated:
-                return True
-    return False
-
-
-def validate_english_quality(selection, subtitles_dir, errors):
-    """Fail closed on Latin-script transliteration masquerading as English.
-
-    Word-frequency coverage is only a screening heuristic, not proof of meaning.
-    Low-coverage subtitles must be reviewed rather than automatically published.
-    """
-    try:
-        from wordfreq import zipf_frequency
-    except ImportError as exc:
-        errors.append("English subtitle lexical validator unavailable: install wordfreq")
-        return
-
-    subtitles = Path(subtitles_dir)
-    checked = set()
-    for kind in ("long", "short"):
-        for i, story in enumerate(selection.get(f"{kind}_stories", []), 1):
-            for piece in story.get("pieces", []):
-                video = str(piece.get("video", "")).strip()
-                if not video:
-                    continue
-                stem = Path(video).stem
-                if stem in checked:
-                    continue
-                checked.add(stem)
-                path = subtitles / f"{stem}.srt"
-                if not path.exists():
-                    continue
-                text = path.read_text(encoding="utf-8", errors="replace")
-                repetition_errors = subtitle_repetition_errors(path)
-                if repetition_errors:
-                    errors.append(f"{kind.title()} {i}: subtitle repetition detected in {stem}: " + "; ".join(repetition_errors))
-                    continue
-                if looks_garbled_english(text):
-                    errors.append(f"{kind.title()} {i}: garbled English subtitle detected in {stem}")
-                    continue
-
-                words = re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?", text.lower())
-                # Short function words and ordinary English words should dominate
-                # a genuine English translation. Rare names/terms are tolerated,
-                # but extensive phonetic Nepali transliteration is not.
-                eligible = [word for word in words if len(word) >= 3]
-                if len(eligible) < 12:
-                    errors.append(f"{kind.title()} {i}: too little English subtitle text to validate in {stem}")
-                    continue
-                known = sum(1 for word in eligible if zipf_frequency(word, "en") >= 2.5)
-                ratio = known / len(eligible)
-                print(f"English lexical coverage {stem}: {known}/{len(eligible)} = {ratio:.2f}")
-                if ratio < 0.62:
-                    errors.append(
-                        f"{kind.title()} {i}: subtitle English lexical coverage is too low in {stem} "
-                        f"({ratio:.2f}; minimum 0.62); likely transliteration or garbled translation"
-                    )
-
-
 def clean_list(values):
     return {
         str(v).strip().lower()
@@ -267,7 +94,7 @@ def clean_list(values):
     }
 
 
-def main(selection_path, masters_dir, thumbnails_dir, subtitles_dir):
+def main(selection_path, masters_dir, thumbnails_dir):
     selection = json.loads(Path(selection_path).read_text(encoding="utf-8"))
     masters = Path(masters_dir)
     thumbs = Path(thumbnails_dir)
@@ -277,8 +104,6 @@ def main(selection_path, masters_dir, thumbnails_dir, subtitles_dir):
 
     errors = []
 
-    validate_subtitles(selection, subtitles_dir, errors)
-    validate_english_quality(selection, subtitles_dir, errors)
 
     if len(longs) != 2:
         errors.append(f"Expected exactly 2 long stories, found {len(longs)}")
@@ -406,9 +231,9 @@ def main(selection_path, masters_dir, thumbnails_dir, subtitles_dir):
     report = {
         # "passed" refers only to technical/structural checks below. It does
         # not certify that Whisper's English translation preserves Nepali meaning.
-        "status": "technical_checks_passed_human_review_required",
+        "status": "technical_checks_passed",
         "technical_checks_passed": True,
-        "subtitle_semantic_review_required": True,
+        "subtitles_enabled": False,
         "publication_ready": False,
         "long_count": len(longs),
         "short_count": len(shorts),
@@ -421,27 +246,14 @@ def main(selection_path, masters_dir, thumbnails_dir, subtitles_dir):
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     print("")
-    print("TECHNICAL QC PASSED; HUMAN SUBTITLE MEANING REVIEW STILL REQUIRED")
+    print("TECHNICAL QC PASSED; SUBTITLES DISABLED")
     print(json.dumps(report, indent=2))
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "--subtitles-only":
-        selection = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
-        errors = []
-        validate_subtitles(selection, sys.argv[3], errors)
-        validate_english_quality(selection, sys.argv[3], errors)
-        if errors:
-            print("SUBTITLE QUALITY FAILED")
-            for error in errors:
-                print(f"- {error}")
-            raise SystemExit(1)
-        print("SUBTITLE LEXICAL SCREEN PASSED; this is not a substitute for human review.")
-    elif len(sys.argv) == 5:
+    if len(sys.argv) == 4:
         main(*sys.argv[1:])
     else:
         raise SystemExit(
-            "Usage: python src/quality_control.py <selection_json> <masters_dir> "
-            "<thumbnails_dir> <subtitles_dir>\n"
-            "   or: python src/quality_control.py --subtitles-only <selection_json> <subtitles_dir>"
+            "Usage: python src/quality_control.py <selection_json> <masters_dir> <thumbnails_dir>"
         )
