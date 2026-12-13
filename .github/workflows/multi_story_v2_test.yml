@@ -20,11 +20,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     env:
-      WHISPER_BEAM_SIZE: "1"
+      WHISPER_BEAM_SIZE: "3"
       WHISPER_TEMPERATURE: "0.0"
       WHISPER_CPU_THREADS: "2"
-      # Nepali speech accuracy takes priority over speed for subtitle source text.
-      WHISPER_TRANSCRIPTION_MODEL: "large-v3"
+      # Use large-v3-turbo for a practical CPU runtime; beam 3 retains a quality-focused decode.
+      WHISPER_TRANSCRIPTION_MODEL: "large-v3-turbo"
       WHISPER_TRANSLATION_MODEL: "large-v3"
 
     steps:
@@ -80,7 +80,7 @@ jobs:
 
       - name: Download latest collections from both Houses
         run: |
-          python src/download_multi.py data/parliament_collections.json data/videos 12 12
+          python src/download_multi.py data/parliament_collections.json data/videos 8 8
 
       - name: Verify multi-source download
         run: |
