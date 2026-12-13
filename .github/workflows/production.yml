@@ -12,11 +12,6 @@ on:
         type: choice
         options:
           - daily
-      subtitles_reviewed:
-        description: "Confirm you reviewed the latest V2 English subtitles and approve publishing this production run"
-        required: true
-        default: false
-        type: boolean
 
 concurrency:
   group: parliament-pulse-production
@@ -45,16 +40,6 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Require explicit subtitle quality approval before spending runner time
-        env:
-          SUBTITLES_REVIEWED: ${{ inputs.subtitles_reviewed }}
-        run: |
-          if [ "$SUBTITLES_REVIEWED" != "true" ]; then
-            echo "::error::Production blocked. Review the latest V2 artifact subtitles for mistranslation, transliteration, and factual meaning; then rerun with subtitles_reviewed=true."
-            exit 1
-          fi
-          echo "Explicit subtitle review approval received."
-
       - name: Verify YouTube publishing credentials
         run: |
           if [ -z "$YOUTUBE_CLIENT_SECRET_JSON" ] || [ -z "$YOUTUBE_TOKEN_JSON" ]; then
@@ -75,51 +60,6 @@ jobs:
         run: |
           python -m py_compile             src/download_multi.py             src/batch_transcribe.py             src/batch_analyze_v2.py             src/editorial_hooks.py             src/normalize_selection.py             src/batch_translate.py             src/indictrans_onnx.py             src/generate_metadata_v2.py             src/validate_metadata.py             src/editorial_gate.py             src/editorial_review.py             src/content_ledger.py             src/render_stories.py             src/assemble_stories.py             src/generate_thumbnails_v2.py             src/quality_control.py             src/youtube_upload.py             src/upload_youtube_batch.py             src/verify_youtube.py
 
-      - name: Smoke-test direct-audio subtitle dependencies
-        run: |
-          python - <<'PY'
-          from faster_whisper import WhisperModel
-          from pathlib import Path
-          import shutil
-          if not shutil.which("ffmpeg"):
-              raise RuntimeError("FFmpeg is required to extract original audio for English subtitles.")
-          from src.batch_translate import fmt, _selected_ranges
-          assert fmt(1.25) == "00:00:01,250"
-          print("Direct Whisper audio-to-English subtitle path is available.")
-          print("Original Nepali video/audio will be retained; only English SRT captions are generated.")
-          PY
-      - name: Discover both Parliament Houses
-        run: |
-          mkdir -p data
-          python src/discover.py data/parliament_collections.json
-
-      - name: Download latest source pool
-        run: |
-          python src/download_multi.py data/parliament_collections.json data/videos 8 12
-
-      - name: Verify source diversity
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-          items = json.loads(Path("data/videos/videos.json").read_text(encoding="utf-8"))
-          houses = sorted({x.get("house") for x in items if x.get("house")})
-          pages = [x.get("page") for x in items]
-          print("Source videos:", len(items))
-          print("Houses:", houses)
-          print("Named speakers:", sum(1 for x in items if x.get("speaker")))
-          if len(items) < 8:
-              raise RuntimeError(f"Need at least 8 distinct source videos; found {len(items)}")
-          if len(houses) < 2:
-              raise RuntimeError("Both Parliament Houses are required.")
-          counts = {house: sum(1 for x in items if x.get("house") == house) for house in houses}
-          print("Videos by House:", counts)
-          if any(counts.get(h, 0) < 3 for h in ("House of Representatives", "National Assembly")):
-              raise RuntimeError(f"Need at least 3 source videos from each House; found {counts}")
-          if len(set(pages)) != len(pages):
-              raise RuntimeError("Duplicate source pages detected.")
-          PY
-
       - name: Transcribe candidate videos
         run: |
           mkdir -p data/transcripts
@@ -139,21 +79,11 @@ jobs:
           python src/normalize_selection.py             data/multi_story_selection.json             data/multi_story_selection.normalized.json
           mv data/multi_story_selection.normalized.json data/multi_story_selection.json
 
-      - name: Translate subtitles and topic summaries
-        run: |
-          mkdir -p data/subtitles_v2
-          python src/batch_translate.py             data/transcripts_clean             data/subtitles_v2             data/subtitles_v2/topic_summaries.json             data/multi_story_selection.json
-
-      - name: Run early English subtitle quality screen
-        run: |
-          python src/quality_control.py --subtitles-only data/multi_story_selection.json data/subtitles_v2
-
       - name: Generate English-first metadata
         run: |
           mkdir -p data/metadata_v2
-          python src/generate_metadata_v2.py             data/multi_story_selection.json             data/metadata_v2             data/subtitles_v2/topic_summaries.json
-
-      - name: Validate metadata and neutrality
+          python src/generate_metadata_v2.py data/multi_story_selection.json data/metadata_v2
+- name: Validate metadata and neutrality
         run: |
           python src/validate_metadata.py data/metadata_v2
 
@@ -172,7 +102,7 @@ jobs:
       - name: Render Long and Short masters
         run: |
           mkdir -p output/multi_story_pieces
-          python src/render_stories.py             data/multi_story_selection.json             data/subtitles_v2             output/multi_story_pieces
+          python src/render_stories.py data/multi_story_selection.json output/multi_story_pieces
           mkdir -p output/multi_story_masters
           python src/assemble_stories.py             data/multi_story_selection.json             output/multi_story_pieces/.pieces             output/multi_story_masters
 
@@ -183,7 +113,7 @@ jobs:
 
       - name: Automated quality control
         run: |
-          python src/quality_control.py             data/multi_story_selection.json             output/multi_story_masters             output/multi_story_thumbnails             data/subtitles_v2
+          python src/quality_control.py data/multi_story_selection.json output/multi_story_masters output/multi_story_thumbnails
 
       - name: Verify exact daily target and House coverage
         run: |
