@@ -58,7 +58,7 @@ jobs:
 
       - name: Compile production pipeline
         run: |
-          python -m py_compile             src/download_multi.py             src/batch_transcribe.py             src/batch_analyze_v2.py             src/editorial_hooks.py             src/normalize_selection.py             src/batch_translate.py             src/indictrans_onnx.py             src/generate_metadata_v2.py             src/validate_metadata.py             src/editorial_gate.py             src/editorial_review.py             src/content_ledger.py             src/render_stories.py             src/assemble_stories.py             src/generate_thumbnails_v2.py             src/quality_control.py             src/youtube_upload.py             src/upload_youtube_batch.py             src/verify_youtube.py
+          python -m py_compile             src/download_multi.py             src/batch_transcribe.py             src/batch_analyze_v2.py             src/editorial_hooks.py             src/normalize_selection.py             src/generate_metadata_v2.py             src/validate_metadata.py             src/editorial_gate.py             src/editorial_review.py             src/content_ledger.py             src/render_stories.py             src/assemble_stories.py             src/generate_thumbnails_v2.py             src/quality_control.py             src/youtube_upload.py             src/upload_youtube_batch.py             src/verify_youtube.py
 
       - name: Transcribe candidate videos
         run: |
@@ -83,7 +83,7 @@ jobs:
         run: |
           mkdir -p data/metadata_v2
           python src/generate_metadata_v2.py data/multi_story_selection.json data/metadata_v2
-- name: Validate metadata and neutrality
+      - name: Validate metadata and neutrality
         run: |
           python src/validate_metadata.py data/metadata_v2
 
